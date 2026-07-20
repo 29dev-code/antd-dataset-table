@@ -31,7 +31,7 @@ interface DatasetTableProps<RecordType> extends Omit<
   onSortChange?: (sortKey?: string) => void;
 }
 
-const TABLE_STYLES = { footer: { width: "100%", padding: 12, background: "#fff" } };
+const TABLE_STYLES = { footer: { width: "100%", padding: "12px 0", background: "#fff" } };
 const DatasetTable = <RecordType extends Record<keyof RecordType, unknown>>(props: DatasetTableProps<RecordType>) => {
   const {
     name,
