@@ -1,5 +1,4 @@
 import { Button, Card, ConfigProvider, Divider, Select, Space, Switch, Tag, Typography, message } from "antd";
-import "antd/dist/reset.css";
 import zhCN from "antd/locale/zh_CN";
 import React, { useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -53,7 +52,8 @@ const App: React.FC = () => {
   const [sortKey, setSortKey] = useState<string>();
   const [selectedCount, setSelectedCount] = useState(0);
 
-  const dataSource = useMemo<DemoItem[]>(() => {
+  // 全量数据（按 dataCount 生成），作为分页的源；同时用于计算 totalCount
+  const fullDataSource = useMemo<DemoItem[]>(() => {
     if (dataCount === 0) return [];
     return Array.from({ length: dataCount }, (_, i) => ({
       id: i + 1,
@@ -64,6 +64,12 @@ const App: React.FC = () => {
       status: (i % 3 === 0 ? "inactive" : "active") as "active" | "inactive",
     }));
   }, [dataCount]);
+
+  // 当前页数据：按 (page-1)*pageSize 切片
+  const pagedDataSource = useMemo<DemoItem[]>(
+    () => fullDataSource.slice((page - 1) * pageSize, page * pageSize),
+    [fullDataSource, page, pageSize]
+  );
 
   return (
     <div style={{ display: "flex", height: "100vh", background: "#f5f5f5" }}>
@@ -80,7 +86,10 @@ const App: React.FC = () => {
             <Select
               size="small"
               value={dataCount}
-              onChange={setDataCount}
+              onChange={(v) => {
+                setDataCount(v);
+                setPage(1);
+              }}
               style={{ width: 100 }}
               options={DATA_COUNT_OPTIONS}
             />
@@ -138,14 +147,15 @@ const App: React.FC = () => {
             </Space>
           }
           style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0, minHeight: 0 }}
-          styles={{ body: { flex: 1, padding: 0, overflow: "clip", display: "flex", flexDirection: "column", minHeight: 0 } }}
+          styles={{ body: { flex: 1, overflow: "clip", display: "flex", flexDirection: "column", minHeight: 0 } }}
         >
           <DatasetTable<DemoItem>
+            key={tableSize}
             name="demo-table"
             rowKey="id"
             size={tableSize}
             columns={baseColumns}
-            dataSource={dataSource}
+            dataSource={pagedDataSource}
             bordered={bordered}
             loading={loading}
             expandable={
@@ -186,10 +196,14 @@ const App: React.FC = () => {
                 ? {
                     page,
                     pageSize,
-                    totalCount: dataCount,
+                    totalCount: fullDataSource.length,
                     onChange: (p, ps) => {
                       setPage(p);
-                      setPageSize(ps);
+                      // 切换每页条数时回到第 1 页, 避免停留在不存在的页
+                      if (ps !== pageSize) {
+                        setPageSize(ps);
+                        setPage(1);
+                      }
                     },
                   }
                 : undefined

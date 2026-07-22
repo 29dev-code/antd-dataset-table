@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 interface UseTableHeightOptions {
-  size?: "small" | "middle" | "medium" | "large";
+  size?: "small" | "medium" | "middle" | "large";
 }
 
 const DEFAULT_HEIGHTS: Record<string, { headerHeight: number; footerHeight: number }> = {
@@ -28,7 +28,7 @@ export function useTableHeight(containerRef: React.RefObject<HTMLDivElement | nu
     const container = containerRef.current;
     if (!container) return;
 
-    // 从 DOM 实测表头和页脚高度, 取不到则用估算值兜底
+    // 取不到 DOM 高度时用估算值兜底
     const getUsedHeight = (): number => {
       const thead = container.querySelector(".ant-table-thead") as HTMLElement | null;
       const footer = container.querySelector(".ant-table-footer") as HTMLElement | null;
@@ -37,6 +37,7 @@ export function useTableHeight(containerRef: React.RefObject<HTMLDivElement | nu
       return realHeader + realFooter;
     };
 
+    // 首次 mount 时同步实测, 避免首帧闪烁; 后续用 requestAnimationFrame 节流
     const calculateHeight = () => {
       if (isFirstRef.current) {
         isFirstRef.current = false;
@@ -58,6 +59,7 @@ export function useTableHeight(containerRef: React.RefObject<HTMLDivElement | nu
 
     calculateHeight();
 
+    // resize 事件覆盖窗口缩放, ResizeObserver 覆盖容器尺寸变化(如侧栏折叠)
     window.addEventListener("resize", calculateHeight);
 
     let resizeObserver: ResizeObserver | null = null;

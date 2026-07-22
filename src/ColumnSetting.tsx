@@ -2,13 +2,8 @@ import { SettingOutlined } from "@ant-design/icons";
 import { Button, Checkbox, Popover } from "antd";
 import type { ColumnItem } from "antd-draggable-table";
 import { DraggableTable } from "antd-draggable-table";
-import React, { useMemo, useRef } from "react";
-
-export interface ColumnConfig {
-  key: string;
-  title: string;
-  visible: boolean;
-}
+import React, { useEffect, useMemo, useRef } from "react";
+import type { ColumnConfig } from "./types";
 
 interface ColumnSettingProps {
   columnConfigs: ColumnConfig[];
@@ -17,11 +12,15 @@ interface ColumnSettingProps {
 }
 
 const ColumnSetting: React.FC<ColumnSettingProps> = ({ columnConfigs, onChange, onReset }) => {
-  // 通过 ref 确保拖拽/切换回调始终读取最新数据, 避免闭包陷阱
+  // useMemo dep 为 [], 内部 Checkbox.onChange 用 ref 读取最新值而不必重建 tableColumns
   const columnConfigsRef = useRef(columnConfigs);
-  columnConfigsRef.current = columnConfigs;
   const onChangeRef = useRef(onChange);
-  onChangeRef.current = onChange;
+  useEffect(() => {
+    columnConfigsRef.current = columnConfigs;
+  }, [columnConfigs]);
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  }, [onChange]);
 
   const tableColumns = useMemo<ColumnItem<ColumnConfig>[]>(
     () => [
@@ -52,13 +51,6 @@ const ColumnSetting: React.FC<ColumnSettingProps> = ({ columnConfigs, onChange, 
     []
   );
 
-  const handleDrag = useMemo(
-    () => (items: ColumnConfig[]) => {
-      onChange(items);
-    },
-    [onChange]
-  );
-
   const content = useMemo(
     () => (
       <div style={{ width: 240 }}>
@@ -68,18 +60,18 @@ const ColumnSetting: React.FC<ColumnSettingProps> = ({ columnConfigs, onChange, 
           dataSource={columnConfigs}
           size="small"
           scroll={{ x: "max-content", y: 360 }}
-          onDrag={handleDrag}
+          onDrag={(items: ColumnConfig[]) => onChange(items)}
         />
         <Button type="primary" block style={{ marginTop: 12 }} onClick={onReset}>
           重置
         </Button>
       </div>
     ),
-    [tableColumns, columnConfigs, handleDrag, onReset]
+    [tableColumns, columnConfigs, onChange, onReset]
   );
 
   return (
-    <Popover content={content} placement="topRight" trigger="click">
+    <Popover content={content} placement="topRight" trigger="click" destroyOnHidden={true}>
       <Button type="default" icon={<SettingOutlined />} />
     </Popover>
   );

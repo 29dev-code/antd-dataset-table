@@ -24,12 +24,6 @@ npm install antd-dataset-table
 
 [Online demo](https://demo.29dev.cn/antd-dataset-table/)
 
-Run locally:
-
-```bash
-npm run preview
-```
-
 ## Peer Dependencies
 
 | Package | Version |
@@ -173,13 +167,6 @@ function App() {
 | `SelectionConfig` | Multi-select config type |
 | `PaginationConfig` | Pagination config type |
 
-## Features
-
-- **Auto Height**: Automatically calculates table body height via ResizeObserver to fill the remaining container space. First render runs synchronously to avoid flicker; subsequent measurements use actual DOM heights for header/footer, adapting to custom themes.
-- **Column Config Persistence**: Drag-to-reorder and show/hide column preferences are saved to localStorage. Tables sharing the same `name` also share configs.
-- **Batch Selection**: Built-in multi-select mode with a selection panel (remove one, remove all, batch actions).
-- **Sort Integration**: Propagates sort state via `onSortChange` in `"field"` / `"-field"` / `undefined` format.
-
 ## Development
 
 ```bash
@@ -189,7 +176,7 @@ npm install
 
 npm run dev         # watch build
 npm run build       # production build
-npm run preview     # start preview page
+npm run preview     # start preview
 ```
 
 ## License

@@ -1,8 +1,8 @@
 import { Button, Flex, Popover, Table } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { useCallback, useMemo, useRef } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef } from "react";
 
-import type { ColumnItem } from "./types";
+import { createIndexColumn, type ColumnItem } from "./types";
 
 interface SelectedPopoverProps<RecordType> {
   rowKey: string;
@@ -12,18 +12,20 @@ interface SelectedPopoverProps<RecordType> {
   onChange?: (items: RecordType[]) => void;
 }
 
-// 已选项弹出面板: 显示已选数量按钮, 点击展开 Popover, 内含可逐行移除的 Table
-const SelectedPopover = <RecordType extends Record<string, unknown>>({
+// 已选弹窗: 按钮展示已选数量, 弹窗内展示可逐行移除的列表
+function SelectedPopoverInner<RecordType extends Record<string, unknown>>({
   rowKey,
   dataColumns,
   displayColumnKeys,
   dataSource,
   onChange,
-}: SelectedPopoverProps<RecordType>) => {
+}: SelectedPopoverProps<RecordType>) {
+  // 用 ref 避免 tableColumns 的 useMemo 因 dataSource/onChange 变化而重建
+  // handleRemoveItem 通过 ref 读取最新值, 闭包中 dataSource/onChange 始终是旧的也没关系
   const dataSourceRef = useRef(dataSource);
   const onChangeRef = useRef(onChange);
-  dataSourceRef.current = dataSource;
-  onChangeRef.current = onChange;
+  useEffect(() => { dataSourceRef.current = dataSource; }, [dataSource]);
+  useEffect(() => { onChangeRef.current = onChange; }, [onChange]);
 
   const handleRemoveItem = useCallback(
     (itemKey: unknown) => {
@@ -36,20 +38,9 @@ const SelectedPopover = <RecordType extends Record<string, unknown>>({
     onChangeRef.current?.([]);
   }, []);
 
-  const indexColumn = useMemo<ColumnsType<RecordType>[number]>(
-    () => ({
-      title: "序号",
-      dataIndex: "index",
-      width: 60,
-      align: "center",
-      fixed: "left",
-      render: (_value, _record, index) => index + 1,
-    }),
-    []
-  );
+  const indexColumn = useMemo(() => createIndexColumn<RecordType>(), []);
 
   const tableColumns = useMemo<ColumnsType<RecordType>>(() => {
-    // 根据 displayColumnKeys 过滤要显示的列
     const filteredColumns = dataColumns
       .filter((col) => displayColumnKeys.includes(col.key))
       .map((column) => ({ key: column.key, title: column.title ?? "", dataIndex: column.dataIndex }));
@@ -72,6 +63,7 @@ const SelectedPopover = <RecordType extends Record<string, unknown>>({
 
   return (
     <Popover
+      destroyOnHidden={true}
       content={
         <Flex vertical gap={8} style={{ width: 480, minHeight: 160 }}>
           <Flex flex={1} style={{ overflow: "auto" }}>
@@ -99,6 +91,9 @@ const SelectedPopover = <RecordType extends Record<string, unknown>>({
       </Button>
     </Popover>
   );
-};
+}
+
+// memo 不保留泛型类型, 用 as 断言保留 RecordType 泛型
+const SelectedPopover = memo(SelectedPopoverInner) as typeof SelectedPopoverInner;
 
 export default SelectedPopover;

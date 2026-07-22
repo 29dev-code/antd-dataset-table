@@ -22,3 +22,9 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# MiMoCode session data
+.mimocode/
+
+# WorkBuddy project data
+.workbuddy/

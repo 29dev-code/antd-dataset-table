@@ -24,12 +24,6 @@ npm install antd-dataset-table
 
 [antd-dataset-table demo](https://demo.29dev.cn/antd-dataset-table/)
 
-本地启动预览：
-
-```bash
-npm run preview
-```
-
 ## 依赖要求
 
 | 依赖 | 版本 |
@@ -119,7 +113,7 @@ function App() {
 | 属性 | 类型 | 默认值 | 说明 |
 |------|------|--------|------|
 | `name` | `string` | — | 表格标识，用于 localStorage 列配置持久化。同名表格共享列配置 |
-| `rowKey` | `string` | `"id"` | 行唯一标识字段 |
+| `rowKey` | `keyof RecordType` | `"id"` | 行唯一标识字段（必为 RecordType 的有效 key） |
 | `columns` | `ColumnItem<RecordType>[]` | — | 数据列配置（必填） |
 | `dataSource` | `RecordType[]` | — | 数据源（必填） |
 | `selectionConfig` | `SelectionConfig<RecordType>` | — | 多选配置，传入后表格底部显示多选操作栏 |
@@ -173,13 +167,6 @@ function App() {
 | `SelectionConfig` | 多选配置类型 |
 | `PaginationConfig` | 分页配置类型 |
 
-## 功能特性
-
-- **自适应高度**：通过 ResizeObserver 自动计算表格可用高度，填充容器剩余空间。首次渲染同步计算避免闪烁，后续从 DOM 实测表头/页脚真实高度，自定义主题自动适配。
-- **列配置持久化**：拖拽排序、显示/隐藏列配置自动保存到 localStorage，刷新不丢失。`name` 相同的表格共享配置。
-- **批量选择**：内置多选模式，支持已选面板（逐行移除、全部移除、批量操作）。
-- **排序联动**：通过 `onSortChange` 向上层传递排序状态，格式为 `"field"` / `"-field"` / `undefined`。
-
 ## 本地开发
 
 ```bash
@@ -189,7 +176,7 @@ npm install
 
 npm run dev         # 监听构建
 npm run build       # 生产构建
-npm run preview     # 启动预览页面
+npm run preview     # 启动预览
 ```
 
 ## 许可证

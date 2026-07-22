@@ -1,5 +1,5 @@
 import { CheckSquareOutlined, StopOutlined } from "@ant-design/icons";
-import { Button, Flex, Pagination, Space, Table } from "antd";
+import { Button, ConfigProvider, Flex, Pagination, Space, Table } from "antd";
 import type { TableProps } from "antd/es/table";
 import type {
   ColumnsType,
@@ -10,11 +10,11 @@ import type {
   TablePaginationConfig,
   TableRowSelection,
 } from "antd/es/table/interface";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ColumnConfig } from "./ColumnSetting";
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ColumnSetting from "./ColumnSetting";
 import SelectedPopover from "./SelectedPopover";
-import type { ColumnItem, PaginationConfig, SelectionConfig } from "./types";
+import type { ColumnConfig } from "./types";
+import { columnItemToConfig, createIndexColumn, type ColumnItem, type PaginationConfig, type SelectionConfig } from "./types";
 import { useTableHeight } from "./useTableHeight";
 
 interface DatasetTableProps<RecordType> extends Omit<
@@ -22,7 +22,7 @@ interface DatasetTableProps<RecordType> extends Omit<
   "rowKey" | "columns" | "rowSelection" | "pagination" | "sticky" | "showSorterTooltip" | "scroll"
 > {
   name?: string;
-  rowKey?: string;
+  rowKey?: keyof RecordType;
   columns: ColumnItem<RecordType>[];
   selectionConfig?: SelectionConfig<RecordType>;
   rowActionRender?: (record: RecordType) => React.ReactNode;
@@ -31,11 +31,44 @@ interface DatasetTableProps<RecordType> extends Omit<
   onSortChange?: (sortKey?: string) => void;
 }
 
-const TABLE_STYLES = { footer: { width: "100%", padding: "12px 0", background: "#fff" } };
-const DatasetTable = <RecordType extends Record<keyof RecordType, unknown>>(props: DatasetTableProps<RecordType>) => {
+// Footer 右侧(分页 + 列设置): 与左侧选择区域通过 memo 隔离, 选中项变化时不重渲染
+interface FooterRightProps {
+  paginationConfig?: PaginationConfig;
+  columnConfigs: ColumnConfig[];
+  onColumnConfigChange: (configs: ColumnConfig[]) => void;
+  onResetColumnConfig: () => void;
+}
+
+const FooterRight = memo(function FooterRight({
+  paginationConfig,
+  columnConfigs,
+  onColumnConfigChange,
+  onResetColumnConfig,
+}: FooterRightProps) {
+  return (
+    <Flex flex="50%" gap={8} justify="flex-end">
+      {paginationConfig && (
+        <Pagination
+          current={Number(paginationConfig.page ?? 1)}
+          pageSize={Number(paginationConfig.pageSize ?? 15)}
+          total={paginationConfig.totalCount}
+          showSizeChanger={true}
+          pageSizeOptions={
+            paginationConfig.pageSizeOptions?.length ? paginationConfig.pageSizeOptions : [10, 15, 20, 30, 50, 100]
+          }
+          onChange={paginationConfig.onChange}
+        />
+      )}
+      <ColumnSetting columnConfigs={columnConfigs} onChange={onColumnConfigChange} onReset={onResetColumnConfig} />
+    </Flex>
+  );
+});
+
+function DatasetTableInner<RecordType extends Record<keyof RecordType, unknown>>(props: DatasetTableProps<RecordType>) {
   const {
     name,
-    rowKey = "id",
+    // 默认 id, 调用方需保证 id 是 RecordType 的有效 key
+    rowKey = "id" as keyof RecordType,
     columns,
     dataSource,
     selectionConfig,
@@ -45,33 +78,27 @@ const DatasetTable = <RecordType extends Record<keyof RecordType, unknown>>(prop
     extraActionRender,
     onSortChange,
     size = "middle",
+    bordered,
     ...restProps
   } = props;
   const storageKey = name ? `table-column-${name}` : null;
   const [isSelectMode, setIsSelectMode] = useState(false);
+  // antd 的 rowSelection.onChange 第二参(selectedRows)在分页时只包含当前页的记录。
+  // 用 Map 累积所有跨页选中的 key→record 映射, 避免翻页后丢失已选数据。
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
-  const [selectedRowItems, setSelectedRowItems] = useState<RecordType[]>([]);
+  const selectedRecordMapRef = useRef(new Map<React.Key, RecordType>());
+  const selectedRowItems = useMemo(
+    () =>
+      selectedRowKeys.map((key) => selectedRecordMapRef.current.get(key)).filter((item): item is RecordType => item != null),
+    [selectedRowKeys]
+  );
   const tableContainerRef = useRef<HTMLDivElement | null>(null);
 
-  // 缓存 props, 避免 footerRender 因 props 引用变化而重建
-  const columnsRef = useRef(columns);
-  const selectionConfigRef = useRef(selectionConfig);
-  const paginationConfigRef = useRef(paginationConfig);
-  const extraActionRenderRef = useRef(extraActionRender);
-  columnsRef.current = columns;
-  selectionConfigRef.current = selectionConfig;
-  paginationConfigRef.current = paginationConfig;
-  extraActionRenderRef.current = extraActionRender;
-
-  // 自动计算表格可用高度
   const tableHeight = useTableHeight(tableContainerRef, { size });
 
+  // 从 localStorage 恢复列配置, 只保留仍存在 columns 中的配置项
   const [columnConfigs, setColumnConfigs] = useState<ColumnConfig[]>(() => {
-    const defaultConfigs = columns.map((column) => ({
-      key: String(column.key),
-      title: String(column.title ?? ""),
-      visible: !column.hidden,
-    }));
+    const defaultConfigs = columns.map(columnItemToConfig);
 
     if (!storageKey) return defaultConfigs;
 
@@ -91,19 +118,22 @@ const DatasetTable = <RecordType extends Record<keyof RecordType, unknown>>(prop
     }
   });
 
-  // 同步 columns prop 变化(新增/移除列)
-  useEffect(() => {
+  // 同步 columns prop 变化(新增/移除列): 用 render 时 setState 替代 useEffect,
+  // 避免 set-state-in-effect 警告。React 18+ 自动批处理, 只触发一次额外渲染。
+  const columnKeys = useMemo(() => columns.map((column) => String(column.key)).join(","), [columns]);
+  const [previousColumnKeys, setPreviousColumnKeys] = useState(columnKeys);
+  if (columnKeys !== previousColumnKeys) {
+    setPreviousColumnKeys(columnKeys);
     setColumnConfigs((previous) => {
       const existingMap = new Map(previous.map((columnConfig) => [columnConfig.key, columnConfig]));
       return columns.map((column) => {
         const key = String(column.key);
         const existing = existingMap.get(key);
-        return existing ?? { key, title: String(column.title ?? ""), visible: !column.hidden };
+        return existing ?? columnItemToConfig(column);
       });
     });
-  }, [columns]);
+  }
 
-  // 持久化列配置到 localStorage
   useEffect(() => {
     if (storageKey && typeof window !== "undefined") {
       try {
@@ -114,35 +144,17 @@ const DatasetTable = <RecordType extends Record<keyof RecordType, unknown>>(prop
     }
   }, [columnConfigs, storageKey]);
 
-  // 重置列为默认配置
   const handleResetColumnConfig = useCallback(() => {
-    const items = columns.map((column) => ({
-      key: String(column.key),
-      title: String(column.title ?? ""),
-      visible: !column.hidden,
-    }));
-    setColumnConfigs(items);
+    const defaultColumnConfigs = columns.map(columnItemToConfig);
+    setColumnConfigs(defaultColumnConfigs);
   }, [columns]);
 
-  // 更新列配置
   const handleColumnConfigChange = useCallback((newConfigs: ColumnConfig[]) => {
     setColumnConfigs(newConfigs);
   }, []);
 
-  // 固定序号列
-  const indexColumn = useMemo<ColumnsType<RecordType>[number]>(
-    () => ({
-      title: "序号",
-      dataIndex: "index",
-      width: 60,
-      align: "center",
-      fixed: "left",
-      render: (_value, _record, index) => index + 1,
-    }),
-    []
-  );
+  const indexColumn = useMemo(() => createIndexColumn<RecordType>(), []);
 
-  // 操作列(可选)
   const actionColumn = useMemo<ColumnType<RecordType> | null>(() => {
     if (!rowActionRender) return null;
     return {
@@ -156,32 +168,28 @@ const DatasetTable = <RecordType extends Record<keyof RecordType, unknown>>(prop
     };
   }, [rowActionRender]);
 
-  // 数据列(保留 dataIndex 默认渲染,有 render 时才自定义)
+  // 适配 ColumnItem.render({record, index}) 与 antd (value, record, index) 的签名差异,
+  // 仅在 columns 变化时重建, 渲染期不产生新函数
   const dataColumns = useMemo<ColumnsType<RecordType>>(() => {
     return columns.map((column) => {
       if (column.render) {
+        const columnRender = column.render;
         return {
-          width: 160,
           ...column,
-          render: (_value, record, index) => column.render!({ record, index }),
+          render: (value: unknown, record: RecordType, index: number) => columnRender({ record, index }),
         };
       }
-      return { width: 160, ...column, key: String(column.key), dataIndex: column.dataIndex };
+      return { ...column, key: String(column.key), dataIndex: column.dataIndex };
     });
   }, [columns]);
 
-  // 构建表格列(按 columnConfigs 顺序排列,隐藏列设置 hidden=true)
   const tableColumns = useMemo<ColumnsType<RecordType>>(() => {
     const columnMap = new Map(dataColumns.map((col) => [String(col.key), col]));
 
     const orderedColumns = columnConfigs
       .filter((config) => config.visible)
-      .map((config) => {
-        const column = columnMap.get(config.key);
-        if (!column) return null;
-        return { ...column, hidden: false };
-      })
-      .filter(Boolean) as ColumnsType<RecordType>;
+      .map((config) => columnMap.get(config.key))
+      .filter((column): column is ColumnType<RecordType> => column != null);
 
     const allColumns: ColumnsType<RecordType> = [indexColumn, ...orderedColumns];
     if (actionColumn) allColumns.push(actionColumn);
@@ -189,50 +197,64 @@ const DatasetTable = <RecordType extends Record<keyof RecordType, unknown>>(prop
     return allColumns;
   }, [dataColumns, columnConfigs, indexColumn, actionColumn]);
 
-  // 行选择配置: 开启多选时返回配置,关闭时返回 undefined(antd 会移除选择列)
   const rowSelection: TableRowSelection<RecordType> | undefined = useMemo(() => {
     if (!isSelectMode) return undefined;
     return {
       selectedRowKeys,
-      columnWidth: 0,
+      preserveSelectedRowKeys: true,
+      columnWidth: 32,
       onChange: (newKeys: React.Key[], newItems: RecordType[]) => {
+        const newKeySet = new Set(newKeys);
+        const previousKeySet = new Set(selectedRowKeys);
+        for (const key of selectedRowKeys) {
+          if (!newKeySet.has(key)) {
+            selectedRecordMapRef.current.delete(key);
+          }
+        }
+        for (const item of newItems) {
+          const itemKey = item[rowKey] as React.Key;
+          if (!previousKeySet.has(itemKey)) {
+            selectedRecordMapRef.current.set(itemKey, item);
+          }
+        }
         setSelectedRowKeys(newKeys);
-        setSelectedRowItems(newItems);
-        selectionConfig?.onChange?.(newItems);
+        selectionConfig?.onChange?.(Array.from(selectedRecordMapRef.current.values()));
       },
     };
-  }, [isSelectMode, selectedRowKeys, selectionConfig]);
+  }, [isSelectMode, selectedRowKeys, rowKey, selectionConfig]);
 
-  // SelectedPopover 数据变更处理(同步 selectedRowKeys)
   const handleSelectedItemsChange = useCallback(
     (newItems: RecordType[]) => {
-      setSelectedRowItems(newItems);
-      setSelectedRowKeys(newItems.map((item) => item[rowKey as keyof RecordType] as React.Key));
+      // 从 SelectedPopover 来的变更包含完整的记录列表, 重建 Map
+      selectedRecordMapRef.current = new Map();
+      const newKeys = newItems.map((item) => item[rowKey] as React.Key);
+      newItems.forEach((item, index) => {
+        selectedRecordMapRef.current.set(newKeys[index], item);
+      });
+      setSelectedRowKeys(newKeys);
     },
     [rowKey]
   );
 
-  // 表格滚动配置(自动计算 y 轴高度,bordered 时扣除 wrapper 边框 2px)
   const scrollConfig = useMemo(
     () => ({
       x: "max-content",
-      y: restProps.bordered ? tableHeight - 2 : tableHeight,
+      y: tableHeight > 0 ? (bordered ? tableHeight - 2 : tableHeight) : undefined,
     }),
-    [tableHeight, restProps.bordered]
+    [tableHeight, bordered]
   );
 
-  // 展开行配置
+  // 展开行配置: columnWidth=40 给展开按钮列保留足够空间, 避免 antd 版本升级后按钮被压缩
   const expandableConfig = useMemo(() => {
-    if (expandable) return { ...expandable, columnWidth: 0 };
-    return { columnWidth: 0 };
+    if (expandable) return { ...expandable, columnWidth: 40 };
+    return { columnWidth: 40 };
   }, [expandable]);
 
-  // 渲染 footer
   const footerRender = useCallback(
     () => (
       <Flex justify="space-between" align="center" style={{ width: "100%" }}>
         <Flex flex="50%" gap={8} justify="flex-start">
-          {selectionConfigRef.current ? (
+          {selectionConfig ? (
             isSelectMode ? (
               <>
                 <Space.Compact>
@@ -242,51 +264,40 @@ const DatasetTable = <RecordType extends Record<keyof RecordType, unknown>>(prop
                     onClick={() => {
                       setIsSelectMode(false);
                       setSelectedRowKeys([]);
-                      setSelectedRowItems([]);
+                      selectedRecordMapRef.current = new Map();
                     }}
                   >
                     关闭多选
                   </Button>
                   <SelectedPopover
-                    rowKey={rowKey}
-                    dataColumns={columnsRef.current}
-                    displayColumnKeys={selectionConfigRef.current?.displayColumnKeys}
+                    rowKey={String(rowKey)}
+                    dataColumns={columns}
+                    displayColumnKeys={selectionConfig.displayColumnKeys}
                     dataSource={selectedRowItems}
                     onChange={handleSelectedItemsChange}
                   />
                 </Space.Compact>
-                {selectionConfigRef.current.batchActionRender?.(selectedRowItems)}
+                {selectionConfig.batchActionRender?.(selectedRowItems)}
               </>
             ) : (
               <>
                 <Button type="default" icon={<CheckSquareOutlined />} onClick={() => setIsSelectMode(true)}>
                   开启多选
                 </Button>
-                {extraActionRenderRef.current?.()}
+                {extraActionRender?.()}
               </>
             )
           ) : (
-            extraActionRenderRef.current?.()
+            extraActionRender?.()
           )}
         </Flex>
 
-        <Flex flex="50%" gap={8} justify="flex-end">
-          {paginationConfigRef.current && (
-            <Pagination
-              current={Number(paginationConfigRef.current.page ?? 1)}
-              pageSize={Number(paginationConfigRef.current.pageSize ?? 15)}
-              total={paginationConfigRef.current.totalCount}
-              showSizeChanger={true}
-              pageSizeOptions={
-                paginationConfigRef.current.pageSizeOptions?.length
-                  ? paginationConfigRef.current.pageSizeOptions
-                  : [10, 15, 20, 30, 50, 100]
-              }
-              onChange={paginationConfigRef.current.onChange}
-            />
-          )}
-          <ColumnSetting columnConfigs={columnConfigs} onChange={handleColumnConfigChange} onReset={handleResetColumnConfig} />
-        </Flex>
+        <FooterRight
+          paginationConfig={paginationConfig}
+          columnConfigs={columnConfigs}
+          onColumnConfigChange={handleColumnConfigChange}
+          onResetColumnConfig={handleResetColumnConfig}
+        />
       </Flex>
     ),
     [
@@ -294,13 +305,17 @@ const DatasetTable = <RecordType extends Record<keyof RecordType, unknown>>(prop
       selectedRowItems,
       rowKey,
       columnConfigs,
+      selectionConfig,
+      columns,
+      paginationConfig,
+      extraActionRender,
       handleColumnConfigChange,
       handleResetColumnConfig,
       handleSelectedItemsChange,
     ]
   );
 
-  // Table 变化处理
+  // sortKey 格式: "field" 升序, "-field" 降序, undefined 取消排序
   const handleTableChange = useCallback(
     (
       _pagination: TablePaginationConfig,
@@ -322,26 +337,33 @@ const DatasetTable = <RecordType extends Record<keyof RecordType, unknown>>(prop
     [onSortChange]
   );
 
+  // Pagination 主题配置, 缓存引用避免每次 render 新建触发 ConfigProvider 重算
+  const paginationTheme = useMemo(() => ({ components: { Pagination: { itemBg: "transparent" } } }), []);
+
   return (
-    <div ref={tableContainerRef} style={{ width: "100%", height: "100%", minHeight: 0 }}>
-      <Table<RecordType>
-        {...restProps}
-        size={size}
-        rowKey={rowKey}
-        columns={tableColumns}
-        dataSource={dataSource}
-        showSorterTooltip={false}
-        rowSelection={rowSelection}
-        pagination={false}
-        scroll={scrollConfig}
-        expandable={expandableConfig}
-        footer={footerRender}
-        styles={TABLE_STYLES}
-        onChange={handleTableChange}
-      />
-    </div>
+    <ConfigProvider theme={paginationTheme}>
+      <div ref={tableContainerRef} style={{ width: "100%", height: "100%", minHeight: 0 }}>
+        <Table<RecordType>
+          {...restProps}
+          size={size}
+          rowKey={rowKey}
+          columns={tableColumns}
+          dataSource={dataSource}
+          showSorterTooltip={false}
+          rowSelection={rowSelection}
+          pagination={false}
+          scroll={scrollConfig}
+          expandable={expandableConfig}
+          footer={footerRender}
+          onChange={handleTableChange}
+        />
+      </div>
+    </ConfigProvider>
   );
-};
+}
+
+// memo 包裹后类型信息会丢失, 用 as 断言保留泛型签名, 确保外部能传入 RecordType
+const DatasetTable = memo(DatasetTableInner) as typeof DatasetTableInner;
 
 export type { ColumnItem, DatasetTableProps, PaginationConfig, SelectionConfig };
 export default DatasetTable;
