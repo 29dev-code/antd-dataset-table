@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 interface UseTableHeightOptions {
   size?: "small" | "medium" | "middle" | "large";
@@ -6,14 +6,20 @@ interface UseTableHeightOptions {
 
 const DEFAULT_HEIGHTS: Record<string, { headerHeight: number; footerHeight: number }> = {
   small: { headerHeight: 39, footerHeight: 56 },
+  // medium 与 middle 同档(antd v6 新旧命名), 估算值保持一致
+  medium: { headerHeight: 47, footerHeight: 56 },
   middle: { headerHeight: 47, footerHeight: 56 },
   large: { headerHeight: 55, footerHeight: 56 },
 };
 
+// 首帧测量必须在绘制前完成才能避免闪烁, 用 useLayoutEffect;
+// SSR 环境无 DOM, 降级为 useEffect(不产生闪烁问题)
+const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+
 /**
- * 自动计算表格可用高度(用于 scroll.y)。
- * 首次用估算值避免闪烁, 后续从 DOM 实测 thead / footer 真实高度,
- * 自定义主题或 antd 版本升级时自动适配。
+ * 自动计算表格可用高度(用于 scroll.y).
+ * 首次在绘制前实测 thead / footer 真实高度避免闪烁, 后续用 requestAnimationFrame 节流,
+ * 实测不到时用按 size 的估算值兜底, 自定义主题或 antd 版本升级时自动适配.
  */
 export function useTableHeight(containerRef: React.RefObject<HTMLDivElement | null>, options: UseTableHeightOptions = {}) {
   const { size = "middle" } = options;
@@ -22,7 +28,7 @@ export function useTableHeight(containerRef: React.RefObject<HTMLDivElement | nu
   const rafRef = useRef<number>(0);
   const isFirstRef = useRef(true);
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     if (typeof window === "undefined") return;
 
     const container = containerRef.current;
@@ -71,6 +77,10 @@ export function useTableHeight(containerRef: React.RefObject<HTMLDivElement | nu
     }
 
     return () => {
+      if (rafRef.current) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = 0;
+      }
       window.removeEventListener("resize", calculateHeight);
       resizeObserver?.disconnect();
     };

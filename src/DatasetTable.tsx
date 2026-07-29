@@ -8,13 +8,13 @@ import type {
   SorterResult,
   TableCurrentDataSource,
   TablePaginationConfig,
-  TableRowSelection,
 } from "antd/es/table/interface";
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ColumnSetting from "./ColumnSetting";
 import SelectedPopover from "./SelectedPopover";
 import type { ColumnConfig } from "./types";
 import { columnItemToConfig, createIndexColumn, type ColumnItem, type PaginationConfig, type SelectionConfig } from "./types";
+import { useSelection } from "./useSelection";
 import { useTableHeight } from "./useTableHeight";
 
 interface DatasetTableProps<RecordType> extends Omit<
@@ -29,6 +29,8 @@ interface DatasetTableProps<RecordType> extends Omit<
   paginationConfig?: PaginationConfig;
   extraActionRender?: () => React.ReactNode;
   onSortChange?: (sortKey?: string) => void;
+  /** 固定表格滚动区高度(scroll.y); 不传时按容器实际高度自动计算 */
+  height?: number;
 }
 
 // Footer 右侧(分页 + 列设置): 与左侧选择区域通过 memo 隔离, 选中项变化时不重渲染
@@ -64,6 +66,7 @@ const FooterRight = memo(function FooterRight({
   );
 });
 
+// 泛型约束: RecordType 必须是对象类型, 排除 null/undefined 等, 保证 rowKey 与 record 存取合法
 function DatasetTableInner<RecordType extends Record<keyof RecordType, unknown>>(props: DatasetTableProps<RecordType>) {
   const {
     name,
@@ -79,22 +82,15 @@ function DatasetTableInner<RecordType extends Record<keyof RecordType, unknown>>
     onSortChange,
     size = "middle",
     bordered,
+    height,
     ...restProps
   } = props;
   const storageKey = name ? `table-column-${name}` : null;
-  const [isSelectMode, setIsSelectMode] = useState(false);
-  // antd 的 rowSelection.onChange 第二参(selectedRows)在分页时只包含当前页的记录。
-  // 用 Map 累积所有跨页选中的 key→record 映射, 避免翻页后丢失已选数据。
-  const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
-  const selectedRecordMapRef = useRef(new Map<React.Key, RecordType>());
-  const selectedRowItems = useMemo(
-    () =>
-      selectedRowKeys.map((key) => selectedRecordMapRef.current.get(key)).filter((item): item is RecordType => item != null),
-    [selectedRowKeys]
-  );
+  const { isSelectMode, handleOpenSelectMode, handleCloseSelectMode, selectedRows, handleSelectedRowsChange, rowSelection } =
+    useSelection({ selectionConfig, dataSource, rowKey });
   const tableContainerRef = useRef<HTMLDivElement | null>(null);
 
-  const tableHeight = useTableHeight(tableContainerRef, { size });
+  const availableHeight = useTableHeight(tableContainerRef, { size });
 
   // 从 localStorage 恢复列配置, 只保留仍存在 columns 中的配置项
   const [columnConfigs, setColumnConfigs] = useState<ColumnConfig[]>(() => {
@@ -119,7 +115,7 @@ function DatasetTableInner<RecordType extends Record<keyof RecordType, unknown>>
   });
 
   // 同步 columns prop 变化(新增/移除列): 用 render 时 setState 替代 useEffect,
-  // 避免 set-state-in-effect 警告。React 18+ 自动批处理, 只触发一次额外渲染。
+  // 避免 set-state-in-effect 警告. React 18+ 自动批处理, 只触发一次额外渲染.
   const columnKeys = useMemo(() => columns.map((column) => String(column.key)).join(","), [columns]);
   const [previousColumnKeys, setPreviousColumnKeys] = useState(columnKeys);
   if (columnKeys !== previousColumnKeys) {
@@ -179,10 +175,11 @@ function DatasetTableInner<RecordType extends Record<keyof RecordType, unknown>>
           render: (value: unknown, record: RecordType, index: number) => columnRender({ record, index }),
         };
       }
-      return { ...column, key: String(column.key), dataIndex: column.dataIndex };
+      return { ...column };
     });
   }, [columns]);
 
+  // 列管线最终组装: 按列配置的顺序与显隐过滤可见列, 前后拼接序号列与操作列
   const tableColumns = useMemo<ColumnsType<RecordType>>(() => {
     const columnMap = new Map(dataColumns.map((col) => [String(col.key), col]));
 
@@ -197,51 +194,15 @@ function DatasetTableInner<RecordType extends Record<keyof RecordType, unknown>>
     return allColumns;
   }, [dataColumns, columnConfigs, indexColumn, actionColumn]);
 
-  const rowSelection: TableRowSelection<RecordType> | undefined = useMemo(() => {
-    if (!isSelectMode) return undefined;
-    return {
-      selectedRowKeys,
-      preserveSelectedRowKeys: true,
-      columnWidth: 32,
-      onChange: (newKeys: React.Key[], newItems: RecordType[]) => {
-        const newKeySet = new Set(newKeys);
-        const previousKeySet = new Set(selectedRowKeys);
-        for (const key of selectedRowKeys) {
-          if (!newKeySet.has(key)) {
-            selectedRecordMapRef.current.delete(key);
-          }
-        }
-        for (const item of newItems) {
-          const itemKey = item[rowKey] as React.Key;
-          if (!previousKeySet.has(itemKey)) {
-            selectedRecordMapRef.current.set(itemKey, item);
-          }
-        }
-        setSelectedRowKeys(newKeys);
-        selectionConfig?.onChange?.(Array.from(selectedRecordMapRef.current.values()));
-      },
-    };
-  }, [isSelectMode, selectedRowKeys, rowKey, selectionConfig]);
-
-  const handleSelectedItemsChange = useCallback(
-    (newItems: RecordType[]) => {
-      // 从 SelectedPopover 来的变更包含完整的记录列表, 重建 Map
-      selectedRecordMapRef.current = new Map();
-      const newKeys = newItems.map((item) => item[rowKey] as React.Key);
-      newItems.forEach((item, index) => {
-        selectedRecordMapRef.current.set(newKeys[index], item);
-      });
-      setSelectedRowKeys(newKeys);
-    },
-    [rowKey]
-  );
-
+  // scroll.y: 传入 height 时固定使用该高度, 否则按容器实际高度自动计算;
+  // 容器未就绪(高度 0)时退化为 undefined 避免塌陷; bordered 时上下边框各 1px, 减 2 防滚动条
+  const scrollHeight = height ?? availableHeight;
   const scrollConfig = useMemo(
     () => ({
       x: "max-content",
-      y: tableHeight > 0 ? (bordered ? tableHeight - 2 : tableHeight) : undefined,
+      y: scrollHeight > 0 ? (bordered ? scrollHeight - 2 : scrollHeight) : undefined,
     }),
-    [tableHeight, bordered]
+    [scrollHeight, bordered]
   );
 
   // 展开行配置: columnWidth=40 给展开按钮列保留足够空间, 避免 antd 版本升级后按钮被压缩
@@ -258,30 +219,25 @@ function DatasetTableInner<RecordType extends Record<keyof RecordType, unknown>>
             isSelectMode ? (
               <>
                 <Space.Compact>
-                  <Button
-                    type="default"
-                    icon={<StopOutlined />}
-                    onClick={() => {
-                      setIsSelectMode(false);
-                      setSelectedRowKeys([]);
-                      selectedRecordMapRef.current = new Map();
-                    }}
-                  >
-                    关闭多选
-                  </Button>
+                  {/* 强制多选模式下不渲染关闭按钮, 多选不可关闭 */}
+                  {!selectionConfig.forcedSelectMode && (
+                    <Button type="default" icon={<StopOutlined />} onClick={handleCloseSelectMode}>
+                      关闭多选
+                    </Button>
+                  )}
                   <SelectedPopover
                     rowKey={String(rowKey)}
                     dataColumns={columns}
                     displayColumnKeys={selectionConfig.displayColumnKeys}
-                    dataSource={selectedRowItems}
-                    onChange={handleSelectedItemsChange}
+                    dataSource={selectedRows}
+                    onChange={handleSelectedRowsChange}
                   />
                 </Space.Compact>
-                {selectionConfig.batchActionRender?.(selectedRowItems)}
+                {selectionConfig.batchActionRender?.(selectedRows)}
               </>
             ) : (
               <>
-                <Button type="default" icon={<CheckSquareOutlined />} onClick={() => setIsSelectMode(true)}>
+                <Button type="default" icon={<CheckSquareOutlined />} onClick={handleOpenSelectMode}>
                   开启多选
                 </Button>
                 {extraActionRender?.()}
@@ -302,7 +258,9 @@ function DatasetTableInner<RecordType extends Record<keyof RecordType, unknown>>
     ),
     [
       isSelectMode,
-      selectedRowItems,
+      handleOpenSelectMode,
+      handleCloseSelectMode,
+      selectedRows,
       rowKey,
       columnConfigs,
       selectionConfig,
@@ -311,7 +269,7 @@ function DatasetTableInner<RecordType extends Record<keyof RecordType, unknown>>
       extraActionRender,
       handleColumnConfigChange,
       handleResetColumnConfig,
-      handleSelectedItemsChange,
+      handleSelectedRowsChange,
     ]
   );
 
@@ -324,6 +282,7 @@ function DatasetTableInner<RecordType extends Record<keyof RecordType, unknown>>
       extra: TableCurrentDataSource<RecordType>
     ) => {
       if (extra.action === "sort") {
+        // antd 的 sorter 可能是单个对象或数组, 统一取第一个
         const [firstSorter = {}] = Array.isArray(sorter) ? sorter : [sorter];
         if (firstSorter.order === "ascend") {
           onSortChange?.(`${firstSorter.field}`);
@@ -346,6 +305,7 @@ function DatasetTableInner<RecordType extends Record<keyof RecordType, unknown>>
         <Table<RecordType>
           {...restProps}
           size={size}
+          bordered={bordered}
           rowKey={rowKey}
           columns={tableColumns}
           dataSource={dataSource}

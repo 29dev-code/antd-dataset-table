@@ -26,12 +26,12 @@ npm install antd-dataset-table
 
 ## Peer Dependencies
 
-| Package | Version |
-|---------|---------|
-| react | >=18.2.0 |
-| react-dom | >=18.2.0 |
-| antd | >=6.0.0 |
-| @ant-design/icons | >=5.0.0 |
+| Package           | Version  |
+| ----------------- | -------- |
+| react             | >=18.2.0 |
+| react-dom         | >=18.2.0 |
+| antd              | >=6.0.0  |
+| @ant-design/icons | >=5.0.0  |
 
 ## Usage
 
@@ -108,64 +108,69 @@ function App() {
 
 `DatasetTableProps` extends `TableProps` (with `rowKey`, `columns`, `rowSelection`, `pagination`, `sticky`, `showSorterTooltip`, and `scroll` omitted). All standard antd Table props (`loading`, `size`, `bordered`, `expandable`, `locale`, etc.) work as usual. `scroll` is auto-calculated from container height, and `showSorterTooltip` is forced to `false`.
 
+> Performance note: keep `columns`, `dataSource`, `selectionConfig` references stable with `useMemo` to avoid rebuilding column configs and selection state on every parent render.
+
 ### DatasetTableProps
 
-| Prop | Type | Default | Description |
-|------|------|---------|-------------|
-| `name` | `string` | — | Table identifier for localStorage column config persistence. Tables with the same name share column configs |
-| `rowKey` | `string` | `"id"` | Unique row key field |
-| `columns` | `ColumnItem<RecordType>[]` | — | Column definitions (required) |
-| `dataSource` | `RecordType[]` | — | Data source (required) |
-| `selectionConfig` | `SelectionConfig<RecordType>` | — | Batch selection config. When provided, a multi-select toolbar appears in the footer |
-| `rowActionRender` | `(record: RecordType) => ReactNode` | — | Render function for the action column |
-| `paginationConfig` | `PaginationConfig` | — | Pagination config. When provided, pagination appears in the footer |
-| `extraActionRender` | `() => ReactNode` | — | Extra action rendered at the footer left, alongside the multi-select button area |
-| `onSortChange` | `(sortKey?: string) => void` | — | Sort change callback. Format: `"field"` (asc), `"-field"` (desc), `undefined` (no sort) |
+| Prop                | Type                                | Default | Description                                                                                                 |
+| ------------------- | ----------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------- |
+| `name`              | `string`                            | —       | Table identifier for localStorage column config persistence. Tables with the same name share column configs |
+| `rowKey`            | `string`                            | `"id"`  | Unique row key field                                                                                        |
+| `columns`           | `ColumnItem<RecordType>[]`          | —       | Column definitions (required)                                                                               |
+| `dataSource`        | `RecordType[]`                      | —       | Data source (required)                                                                                      |
+| `selectionConfig`   | `SelectionConfig<RecordType>`       | —       | Batch selection config. When provided, a multi-select toolbar appears in the footer                         |
+| `rowActionRender`   | `(record: RecordType) => ReactNode` | —       | Render function for the action column                                                                       |
+| `paginationConfig`  | `PaginationConfig`                  | —       | Pagination config. When provided, pagination appears in the footer                                          |
+| `extraActionRender` | `() => ReactNode`                   | —       | Extra action rendered at the footer left, alongside the multi-select button area                            |
+| `onSortChange`      | `(sortKey?: string) => void`        | —       | Sort change callback. Format: `"field"` (asc), `"-field"` (desc), `undefined` (no sort)                     |
+| `height`            | `number`                            | —       | Set a fixed scroll area height (`scroll.y`). When omitted, it is auto-computed from the container height    |
 
 ### ColumnItem
 
-| Prop | Type | Default | Description |
-|------|------|---------|-------------|
-| `key` | `string` | — | Unique column identifier (required) |
-| `title` | `string` | — | Column header text |
-| `dataIndex` | `string \| string[]` | — | Data field path |
-| `width` | `number` | — | Column width in pixels |
-| `sorter` | `boolean` | — | Whether the column is sortable |
-| `hidden` | `boolean` | — | Whether the column is hidden by default (can be shown via column config panel) |
-| `align` | `"left" \| "right" \| "center"` | — | Text alignment |
-| `fixed` | `"left" \| "right"` | — | Fixed column |
-| `render` | `({ record, index }: { record: RecordType; index: number }) => ReactNode` | — | Custom render. Falls back to `dataIndex` value when not provided |
+| Prop        | Type                                                                      | Default | Description                                                                    |
+| ----------- | ------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------ |
+| `key`       | `string`                                                                  | —       | Unique column identifier (required)                                            |
+| `title`     | `string`                                                                  | —       | Column header text                                                             |
+| `dataIndex` | `string \| string[]`                                                      | —       | Data field path                                                                |
+| `width`     | `number`                                                                  | —       | Column width in pixels                                                         |
+| `sorter`    | `boolean`                                                                 | —       | Whether the column is sortable                                                 |
+| `hidden`    | `boolean`                                                                 | —       | Whether the column is hidden by default (can be shown via column config panel) |
+| `align`     | `"left" \| "right" \| "center"`                                           | —       | Text alignment                                                                 |
+| `fixed`     | `"left" \| "right"`                                                       | —       | Fixed column                                                                   |
+| `render`    | `({ record, index }: { record: RecordType; index: number }) => ReactNode` | —       | Custom render. Falls back to `dataIndex` value when not provided               |
 
 > Inherits all other antd `ColumnType` properties (except `key`, `title`, `dataIndex`, `render`), such as `filters`, `onFilter`, `ellipsis`, etc.
 
 ### SelectionConfig
 
-| Prop | Type | Default | Description |
-|------|------|---------|-------------|
-| `displayColumnKeys` | `string[]` | — | Column keys to display in the selection panel (required) |
-| `batchActionRender` | `(records: RecordType[]) => ReactNode` | — | Batch action button render |
-| `onChange` | `(records: RecordType[]) => void` | — | Selection change callback |
+| Prop                | Type                                   | Default | Description                                                                                              |
+| ------------------- | -------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------- |
+| `displayColumnKeys` | `string[]`                             | —       | Column keys to display in the selection panel (required)                                                 |
+| `selectedRowKeys`   | `React.Key[]`                          | —       | Selected row keys (required). Fully controlled: passed from outside, updated via the `onChange` callback |
+| `batchActionRender` | `(records: RecordType[]) => ReactNode` | —       | Batch action button render                                                                               |
+| `onChange`          | `(records: RecordType[]) => void`      | —       | Selection change callback                                                                                |
+| `forcedSelectMode`  | `boolean`                              | `false` | Force selection mode on; when `true`, selection cannot be closed                                         |
 
 ### PaginationConfig
 
-| Prop | Type | Default | Description |
-|------|------|---------|-------------|
-| `page` | `number \| string` | `1` | Current page number |
-| `pageSize` | `number \| string` | `15` | Page size |
-| `totalCount` | `number` | — | Total record count (required) |
-| `pageSizeOptions` | `number[]` | `[10,15,20,30,50,100]` | Page size selector options |
-| `onChange` | `(page: number, pageSize: number) => void` | — | Page change callback |
+| Prop              | Type                                       | Default                | Description                   |
+| ----------------- | ------------------------------------------ | ---------------------- | ----------------------------- |
+| `page`            | `number \| string`                         | `1`                    | Current page number           |
+| `pageSize`        | `number \| string`                         | `15`                   | Page size                     |
+| `totalCount`      | `number`                                   | —                      | Total record count (required) |
+| `pageSizeOptions` | `number[]`                                 | `[10,15,20,30,50,100]` | Page size selector options    |
+| `onChange`        | `(page: number, pageSize: number) => void` | —                      | Page change callback          |
 
 ### Exported Types
 
-| Export | Description |
-|--------|-------------|
-| `DatasetTable` | The table component |
-| `DatasetTableProps` | Table props type |
-| `ColumnItem` | Column definition type |
-| `ColumnConfig` | Column config state type (used by ColumnSetting) |
-| `SelectionConfig` | Multi-select config type |
-| `PaginationConfig` | Pagination config type |
+| Export              | Description                                      |
+| ------------------- | ------------------------------------------------ |
+| `DatasetTable`      | The table component                              |
+| `DatasetTableProps` | Table props type                                 |
+| `ColumnItem`        | Column definition type                           |
+| `ColumnConfig`      | Column config state type (used by ColumnSetting) |
+| `SelectionConfig`   | Multi-select config type                         |
+| `PaginationConfig`  | Pagination config type                           |
 
 ## Development
 

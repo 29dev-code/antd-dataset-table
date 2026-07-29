@@ -24,8 +24,12 @@ function SelectedPopoverInner<RecordType extends Record<string, unknown>>({
   // handleRemoveItem 通过 ref 读取最新值, 闭包中 dataSource/onChange 始终是旧的也没关系
   const dataSourceRef = useRef(dataSource);
   const onChangeRef = useRef(onChange);
-  useEffect(() => { dataSourceRef.current = dataSource; }, [dataSource]);
-  useEffect(() => { onChangeRef.current = onChange; }, [onChange]);
+  useEffect(() => {
+    dataSourceRef.current = dataSource;
+  }, [dataSource]);
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  }, [onChange]);
 
   const handleRemoveItem = useCallback(
     (itemKey: unknown) => {

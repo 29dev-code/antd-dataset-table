@@ -23,6 +23,14 @@ const DATA_COUNT_OPTIONS = [
   { value: 100, label: "100" },
 ];
 
+// height 演示选项: "auto" 表示不传, 按容器自动计算
+const HEIGHT_OPTIONS = [
+  { value: "auto", label: "自动" },
+  { value: "300", label: "300" },
+  { value: "400", label: "400" },
+  { value: "500", label: "500" },
+];
+
 const baseColumns: ColumnItem<DemoItem>[] = [
   { key: "id", title: "ID", dataIndex: "id", width: 60, align: "center" },
   { key: "name", title: "姓名", dataIndex: "name", sorter: true, ellipsis: true },
@@ -45,14 +53,20 @@ const App: React.FC = () => {
   const [tableSize, setTableSize] = useState<"small" | "middle" | "large">("small");
   const [bordered, setBordered] = useState(false);
   const [loading, setLoading] = useState(false);
+  // "auto" 表示不传 height, 按容器自动计算
+  const [tableHeight, setTableHeight] = useState<string>("auto");
   // 分页
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   // 状态展示
   const [sortKey, setSortKey] = useState<string>();
   const [selectedCount, setSelectedCount] = useState(0);
+  // 选中行 key 始终受控: 由父组件维护, 传给 selectionConfig
+  const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
+  // 是否强制开启多选模式(挂载时生效, 开启后不可关闭)
+  const [forcedSelectMode, setForcedSelectMode] = useState(false);
 
-  // 全量数据（按 dataCount 生成），作为分页的源；同时用于计算 totalCount
+  // 全量数据(按 dataCount 生成), 作为分页的源; 同时用于计算 totalCount
   const fullDataSource = useMemo<DemoItem[]>(() => {
     if (dataCount === 0) return [];
     return Array.from({ length: dataCount }, (_, i) => ({
@@ -65,7 +79,7 @@ const App: React.FC = () => {
     }));
   }, [dataCount]);
 
-  // 当前页数据：按 (page-1)*pageSize 切片
+  // 当前页数据: 按 (page-1)*pageSize 切片
   const pagedDataSource = useMemo<DemoItem[]>(
     () => fullDataSource.slice((page - 1) * pageSize, page * pageSize),
     [fullDataSource, page, pageSize]
@@ -114,6 +128,16 @@ const App: React.FC = () => {
           </Row>
           <SwitchItem label="bordered" checked={bordered} onChange={setBordered} />
           <SwitchItem label="loading" checked={loading} onChange={setLoading} />
+          <Row>
+            <Label style={{ margin: 0 }}>height</Label>
+            <Select
+              size="small"
+              value={tableHeight}
+              onChange={setTableHeight}
+              style={{ width: 100 }}
+              options={HEIGHT_OPTIONS}
+            />
+          </Row>
         </Section>
 
         {/* 功能模块 */}
@@ -124,6 +148,12 @@ const App: React.FC = () => {
             checked={showSelection}
             onChange={setShowSelection}
           />
+          <SwitchItem
+            label="forcedSelectMode"
+            desc="强制开启多选, 不可关闭"
+            checked={forcedSelectMode}
+            onChange={setForcedSelectMode}
+          />
           <SwitchItem label="expandable" desc="行展开" checked={showExpandable} onChange={setShowExpandable} />
           <SwitchItem label="rowActionRender" desc="操作列" checked={showRowAction} onChange={setShowRowAction} />
           <SwitchItem label="paginationConfig" desc="分页" checked={showPagination} onChange={setShowPagination} />
@@ -133,6 +163,15 @@ const App: React.FC = () => {
         {/* 实时状态 */}
         <Section title="实时状态">
           <StatusItem label="当前排序" value={sortKey ?? "无"} color={sortKey ? "#1677ff" : undefined} />
+          <StatusItem
+            label="selectedRowKeys"
+            value={
+              selectedRowKeys.length
+                ? selectedRowKeys.slice(0, 10).join(", ") + (selectedRowKeys.length > 10 ? " ..." : "")
+                : "无"
+            }
+            color={selectedRowKeys.length > 0 ? "#1677ff" : undefined}
+          />
           <StatusItem label="已选中" value={`${selectedCount} 项`} color={selectedCount > 0 ? "#1677ff" : undefined} />
         </Section>
       </Sidebar>
@@ -149,8 +188,10 @@ const App: React.FC = () => {
           style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0, minHeight: 0 }}
           styles={{ body: { flex: 1, overflow: "clip", display: "flex", flexDirection: "column", minHeight: 0 } }}
         >
+          {/* forcedSelectMode 只在挂载时生效, 主动切换该开关时重挂载以演示效果;
+              其他 prop 变化(如 size)不重挂载, 避免用户关闭多选后被重新打开 */}
           <DatasetTable<DemoItem>
-            key={tableSize}
+            key={forcedSelectMode ? "forced" : "normal"}
             name="demo-table"
             rowKey="id"
             size={tableSize}
@@ -158,6 +199,7 @@ const App: React.FC = () => {
             dataSource={pagedDataSource}
             bordered={bordered}
             loading={loading}
+            height={tableHeight === "auto" ? undefined : Number(tableHeight)}
             expandable={
               showExpandable
                 ? {
@@ -173,12 +215,17 @@ const App: React.FC = () => {
               showSelection
                 ? {
                     displayColumnKeys: ["name", "age", "status"],
+                    selectedRowKeys,
+                    forcedSelectMode,
                     batchActionRender: (records) => (
                       <Button type="primary" onClick={() => message.info(`批量操作 ${records.length} 条`)}>
                         批量操作
                       </Button>
                     ),
-                    onChange: (records) => setSelectedCount(records.length),
+                    onChange: (records) => {
+                      setSelectedRowKeys(records.map((record) => record.id));
+                      setSelectedCount(records.length);
+                    },
                   }
                 : undefined
             }
