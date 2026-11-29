@@ -6,11 +6,11 @@
 <p align="center">
   <a href="https://www.npmjs.com/package/antd-dataset-table"><img src="https://img.shields.io/npm/v/antd-dataset-table" alt="npm version" /></a>
   <a href="https://www.npmjs.com/package/antd-dataset-table"><img src="https://img.shields.io/npm/dm/antd-dataset-table" alt="npm downloads" /></a>
-  <a href="https://github.com/Czw96/antd-dataset-table/blob/main/LICENSE"><img src="https://img.shields.io/npm/l/antd-dataset-table" alt="license" /></a>
-  <a href="https://github.com/Czw96/antd-dataset-table"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen" alt="PRs Welcome" /></a>
+  <a href="https://github.com/29dev-code/antd-dataset-table/blob/main/LICENSE"><img src="https://img.shields.io/npm/l/antd-dataset-table" alt="license" /></a>
+  <a href="https://github.com/29dev-code/antd-dataset-table"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen" alt="PRs Welcome" /></a>
 </p>
 
-中文 | [English](https://github.com/Czw96/antd-dataset-table/blob/master/README_EN.md)
+中文 | [English](https://github.com/29dev-code/antd-dataset-table/blob/master/README_EN.md)
 
 ---
 
@@ -175,7 +175,7 @@ function App() {
 ## 本地开发
 
 ```bash
-git clone https://github.com/Czw96/antd-dataset-table.git
+git clone https://github.com/29dev-code/antd-dataset-table.git
 cd antd-dataset-table
 npm install
 
@@ -186,4 +186,4 @@ npm run preview     # 启动预览
 
 ## 许可证
 
-MIT © Czw96
+MIT © 29dev
