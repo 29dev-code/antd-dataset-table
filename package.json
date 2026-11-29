@@ -72,10 +72,10 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Czw96/antd-dataset-table.git"
+    "url": "git+https://github.com/29dev-code/antd-dataset-table.git"
   },
   "bugs": {
-    "url": "https://github.com/Czw96/antd-dataset-table/issues"
+    "url": "https://github.com/29dev-code/antd-dataset-table/issues"
   },
-  "homepage": "https://github.com/Czw96/antd-dataset-table#readme"
+  "homepage": "https://github.com/29dev-code/antd-dataset-table#readme"
 }
