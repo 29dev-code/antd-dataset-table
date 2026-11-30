@@ -44,7 +44,7 @@ npm run typecheck    # tsc --noEmit
 
 **分区不变量**: 配置数组的物理顺序恒等于渲染顺序, 且已按"左固定 → 不固定 → 右固定"稳定分区（antd 要求固定列连续）。三区面板只是这个数组的视图, 跨区拖动只改 `fixed` 再重新归一化。
 
-**多选完全受控**: `selectionConfig.selectedRowKeys` 是唯一真相, 勾选变化通过 `onChange(records, keys)` 通知父组件。复选框列常驻(不随多选模式增删), 否则切换模式会把整表内容横向推走 32px; `commit` 时若 keys 非空且尚未在多选模式内, 自动 `setIsSelectMode(true)`。点整行勾选仍限定在多选模式内。内部 `recordMapRef`（key→record）只是缓存, 用于把 keys 还原成记录给批量操作/已选弹窗; 所有入口（复选框 / 行点击 / 弹窗移除 / 全选）都走同一个 `commit(nextKeys)`。跨页依赖 `preserveSelectedRowKeys: true`, 任何路径都不能裁剪 keys, 否则半选逻辑会错。
+**多选完全受控**: `selectionConfig.selectedRowKeys` 是唯一真相, 勾选变化通过 `onChange(records, keys)` 通知父组件。复选框直接渲染在序号列内(不占独立列), 关闭多选时该列只剩序号 —— 既不产生 32px 横向位移, 也不留空列; `commit` 时若 keys 非空且尚未在多选模式内, 自动 `setIsSelectMode(true)`。表头全选/半选由 `pageKeys` + `selectedKeySet` 自己算(不再用 antd 的 rowSelection), `Shift` 连选用 `lastToggledKeyRef` 做锚点。点整行勾选仍限定在多选模式内。内部 `recordMapRef`（key→record）只是缓存, 用于把 keys 还原成记录给批量操作/已选弹窗; 所有入口（复选框 / 行点击 / 弹窗移除 / 全选）都走同一个 `commit(nextKeys)`。跨页依赖 `preserveSelectedRowKeys: true`, 任何路径都不能裁剪 keys, 否则半选逻辑会错。
 
 **列宽拖动路径**: `pointerdown` → 实测表头宽度 + 收集容器内所有 `<col>` → 拖动期 rAF 节流直写 `col.style.width`（不触发 React 渲染）→ `pointerup` 提交一次到 `columnConfigs`。
 

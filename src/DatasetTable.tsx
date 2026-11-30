@@ -1,5 +1,5 @@
 import { CheckSquareOutlined, StopOutlined } from "@ant-design/icons";
-import { Button, ConfigProvider, Flex, Pagination, Space, Table } from "antd";
+import { Button, Checkbox, ConfigProvider, Flex, Pagination, Space, Table } from "antd";
 import type { TableProps } from "antd/es/table";
 import type {
   ColumnsType,
@@ -24,7 +24,6 @@ import type {
   SelectionConfig,
 } from "./types";
 import {
-  createIndexColumn,
   DEFAULT_COLUMN_WIDTH,
   MAX_COLUMN_WIDTH,
   MIN_COLUMN_WIDTH,
@@ -151,7 +150,10 @@ function DatasetTableInner<RecordType extends Record<keyof RecordType, unknown>>
     selectedCount,
     toggleRow,
     handleSelectedRowsChange,
-    rowSelection,
+    selectedKeySet,
+    allPageSelected,
+    somePageSelected,
+    toggleAllPage,
   } = useSelection({ selectionConfig, dataSource, rowKey });
 
   const tableContainerRef = useRef<HTMLDivElement | null>(null);
@@ -192,7 +194,49 @@ function DatasetTableInner<RecordType extends Record<keyof RecordType, unknown>>
     resetColumnConfig();
   }, [resetColumnConfig]);
 
-  const indexColumn = useMemo(() => createIndexColumn<RecordType>(), []);
+  // 复选框并进序号列(而不是单独占一列): 关闭多选时列宽不变, 所以切换模式不会把表格推走,
+  // 也不会像常驻复选框列那样在未开启时留一条空槽.
+  const indexColumn = useMemo<ColumnType<RecordType>>(() => {
+    const numberCell = (content: React.ReactNode, showCheckbox: boolean, checkbox: React.ReactNode) => (
+      <span className="dts-index-cell">
+        {/* 未开启多选时完全不渲染复选框, 避免留一个宽度为 0 但可被 tab 到的隐藏控件 */}
+        <span className="dts-index-check" data-on={showCheckbox}>
+          {showCheckbox ? checkbox : null}
+        </span>
+        {content}
+      </span>
+    );
+
+    return {
+      key: "__index__",
+      // 多选模式下表头让位给全选框(带 "序号" 文字会挤成两行), 关闭时恢复文字
+      title: isSelectMode ? (
+        <Checkbox
+          checked={allPageSelected}
+          indeterminate={somePageSelected}
+          onChange={toggleAllPage}
+          aria-label="全选当前页"
+        />
+      ) : (
+        "序号"
+      ),
+      dataIndex: "index",
+      width: 60,
+      align: "center",
+      fixed: "left",
+      render: (_value: unknown, record: RecordType, rowIndex: number) =>
+        numberCell(
+          rowIndex + 1,
+          isSelectMode,
+          <Checkbox
+            checked={selectedKeySet.has(record[rowKey] as React.Key)}
+            onClick={(event) => event.stopPropagation()}
+            onChange={(event) => toggleRow(record, { shiftKey: (event.nativeEvent as MouseEvent).shiftKey })}
+            aria-label={`选择第 ${rowIndex + 1} 行`}
+          />
+        ),
+    };
+  }, [isSelectMode, allPageSelected, somePageSelected, toggleAllPage, selectedKeySet, toggleRow, rowKey]);
 
   const actionColumn = useMemo<ColumnType<RecordType> | null>(() => {
     if (!rowActionRender) return null;
@@ -271,8 +315,8 @@ function DatasetTableInner<RecordType extends Record<keyof RecordType, unknown>>
   // 展开列只在提供了 expandedRowRender 时才插入(见 @rc-component/table Table.js:153),
   // 算错这 40px 会让浏览器把差额摊给所有列, 固定列的 sticky 偏移随之整体错位.
   const hasExpandColumn = Boolean(expandable?.expandedRowRender);
-  // 选择列在有 selectionConfig 时常驻(复选框常显), 不随多选模式变化
-  const prefixWidth = (selectionConfig ? 32 : 0) + (hasExpandColumn ? 40 : 0);
+  // 复选框已在序号列内, 不再额外占列; 只有 antd 自动插入的展开列需要计入
+  const prefixWidth = hasExpandColumn ? 40 : 0;
 
   // 内容宽度(不含填充列), 用于 fixed 布局下的 scroll.x 计算
   const contentWidth = useMemo(
@@ -463,7 +507,6 @@ function DatasetTableInner<RecordType extends Record<keyof RecordType, unknown>>
           columns={tableColumns}
           dataSource={dataSource}
           showSorterTooltip={false}
-          rowSelection={rowSelection}
           pagination={false}
           scroll={scrollConfig}
           tableLayout={resizeEnabled ? "fixed" : undefined}

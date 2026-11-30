@@ -127,7 +127,7 @@ export interface PaginationConfig {
   pageSizeOptions?: number[];
 }
 
-// DatasetTable 和 SelectedPopover 共用序号列
+// 已选弹窗用的序号列(DatasetTable 的序号列在多选模式下还要内嵌复选框, 单独实现)
 export function createIndexColumn<RecordType>(): ColumnType<RecordType> {
   return {
     title: "序号",

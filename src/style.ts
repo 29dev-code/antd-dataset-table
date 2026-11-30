@@ -11,6 +11,10 @@ const CSS = `
 .dtable-resize-guide{position:absolute;top:0;height:100%;left:0;width:2px;margin-left:-1px;background:#1677ff;opacity:.85;pointer-events:none;z-index:60;will-change:transform}
 .dtable-filler-cell{padding:0!important}
 .dtable-row-selectable{cursor:pointer}
+.dts-index-cell{display:inline-flex;align-items:center;justify-content:center;gap:6px;line-height:1}
+.dts-index-cell .ant-checkbox-wrapper{margin:0}
+.dts-index-check{display:inline-flex;align-items:center;justify-content:center;width:0;opacity:0;overflow:hidden;transition:width .16s ease,opacity .12s ease}
+.dts-index-check[data-on="true"]{width:16px;opacity:1}
 
 .dts-panel{width:296px}
 .dts-head{display:flex;align-items:center;justify-content:space-between;padding:0 2px 12px}

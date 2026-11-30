@@ -1,4 +1,3 @@
-import type { TableRowSelection } from "antd/es/table/interface";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SelectionConfig } from "./types";
 
@@ -75,33 +74,63 @@ export function useSelection<RecordType extends Record<keyof RecordType, unknown
     configRef.current?.onChange?.(Array.from(nextMap.values()), nextKeys);
   }, []);
 
-  /** 行点击 / 复选框共用: 按 key 切换勾选 */
+  const pageKeys = useMemo(
+    () => (dataSource ?? []).map((record) => record[rowKey] as React.Key),
+    [dataSource, rowKey]
+  );
+  const pageKeysRef = useRef<React.Key[]>(pageKeys);
+  pageKeysRef.current = pageKeys;
+
+  // 上一次单点勾选的锚点, 用于 shift 连选
+  const lastToggledKeyRef = useRef<React.Key | null>(null);
+
+  /**
+   * 行点击 / 复选框共用: 按 key 切换勾选.
+   * shiftKey 为 true 时按当前页顺序把锚点到当前行之间的行全部选中.
+   */
   const toggleRow = useCallback(
-    (record: RecordType) => {
+    (record: RecordType, options?: { shiftKey?: boolean }) => {
       const key = record[rowKey] as React.Key;
       const nextSet = new Set(keysRef.current);
+
+      const anchorKey = lastToggledKeyRef.current;
+      if (options?.shiftKey && anchorKey != null) {
+        const pageKeysCurrent = pageKeysRef.current;
+        const from = pageKeysCurrent.indexOf(anchorKey);
+        const to = pageKeysCurrent.indexOf(key);
+        if (from >= 0 && to >= 0) {
+          const [start, end] = from <= to ? [from, to] : [to, from];
+          for (let index = start; index <= end; index += 1) nextSet.add(pageKeysCurrent[index]);
+          lastToggledKeyRef.current = key;
+          commit(Array.from(nextSet));
+          return;
+        }
+      }
+
       if (nextSet.has(key)) nextSet.delete(key);
       else nextSet.add(key);
+      lastToggledKeyRef.current = key;
       commit(Array.from(nextSet));
     },
     [commit, rowKey]
   );
 
-  const rowSelection: TableRowSelection<RecordType> | undefined = useMemo(() => {
-    // selectionConfig 被移除时(如外部条件渲染)同时退出多选, 避免复选框列残留
-    if (!selectionConfig) return undefined;
-    return {
-      selectedRowKeys: keysRef.current,
-      // antd 的 onChange 第二参只含当前页记录, 保留 key 才不会翻页丢选中
-      preserveSelectedRowKeys: true,
-      columnWidth: 32,
-      // 多列横向滚动时复选框列不应被推出视野
-      fixed: true,
-      onChange: (newKeys: React.Key[]) => commit(newKeys),
-    };
-    // keySignature 变化时 selectedRowKeys 才有实质变化, 用它代替数组身份做依赖
+  const selectedKeySet = useMemo(
+    () => new Set(keysRef.current),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectionConfig, keySignature, commit]);
+    [keySignature]
+  );
+
+  const allPageSelected = pageKeys.length > 0 && pageKeys.every((key) => selectedKeySet.has(key));
+  const somePageSelected = !allPageSelected && pageKeys.some((key) => selectedKeySet.has(key));
+
+  const toggleAllPage = useCallback(() => {
+    const nextSet = new Set(keysRef.current);
+    if (allPageSelected) pageKeysRef.current.forEach((key) => nextSet.delete(key));
+    else pageKeysRef.current.forEach((key) => nextSet.add(key));
+    lastToggledKeyRef.current = null;
+    commit(Array.from(nextSet));
+  }, [allPageSelected, commit]);
 
   /** 可解析到的记录; 跨页未加载的记录还原不了, 数量以 selectedCount 为准 */
   const selectedRows = useMemo(() => {
@@ -129,6 +158,7 @@ export function useSelection<RecordType extends Record<keyof RecordType, unknown
   const handleCloseSelectMode = useCallback(() => {
     setIsSelectMode(false);
     recordMapRef.current = new Map();
+    lastToggledKeyRef.current = null;
     configRef.current?.onChange?.([], []);
   }, []);
 
@@ -140,6 +170,9 @@ export function useSelection<RecordType extends Record<keyof RecordType, unknown
     selectedCount: selectedKeys.length,
     toggleRow,
     handleSelectedRowsChange,
-    rowSelection,
+    selectedKeySet,
+    allPageSelected,
+    somePageSelected,
+    toggleAllPage,
   };
 }
