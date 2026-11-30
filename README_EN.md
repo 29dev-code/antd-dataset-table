@@ -203,6 +203,8 @@ Both features are driven by the header handle and the column setting panel. All 
 | `rowClickSelect`    | `boolean`                              | `false` | Click a row to toggle selection (buttons/links/checkboxes/expand icons are ignored)                       |
 | `ignoreRowClickSelector` | `string`                          | —       | Extra CSS selector appended to the default ignore list                                                   |
 
+**Checkboxes are always visible**: with `selectionConfig` the first column is always a (left-fixed) checkbox column, and checking any row automatically enters selection mode and reveals the batch bar — so switching modes never shifts the table layout. The `开启多选` button only exists to enter the mode before selecting anything. Row-click selection (`rowClickSelect`) stays gated on selection mode to avoid accidental selection while browsing.
+
 ### PaginationConfig
 
 | Prop              | Type                                       | Default                | Description                   |

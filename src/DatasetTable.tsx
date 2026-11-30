@@ -271,7 +271,7 @@ function DatasetTableInner<RecordType extends Record<keyof RecordType, unknown>>
   // 展开列只在提供了 expandedRowRender 时才插入(见 @rc-component/table Table.js:153),
   // 算错这 40px 会让浏览器把差额摊给所有列, 固定列的 sticky 偏移随之整体错位.
   const hasExpandColumn = Boolean(expandable?.expandedRowRender);
-  // 选择列恒占位(见 useSelection 的 renderCell), 所以这里不随多选模式变化
+  // 选择列在有 selectionConfig 时常驻(复选框常显), 不随多选模式变化
   const prefixWidth = (selectionConfig ? 32 : 0) + (hasExpandColumn ? 40 : 0);
 
   // 内容宽度(不含填充列), 用于 fixed 布局下的 scroll.x 计算
@@ -331,6 +331,7 @@ function DatasetTableInner<RecordType extends Record<keyof RecordType, unknown>>
   }, [components, resizeEnabled]);
 
   // 行点击勾选: 与调用方自己的 onRow 合并, 不覆盖
+  // 点整行勾选仍限定在多选模式内: 复选框常显后勾一下就能进入模式, 不必让普通浏览时误选
   const rowClickEnabled = Boolean(selectionConfig?.rowClickSelect) && isSelectMode;
   const ignoreRowClickSelector = selectionConfig?.ignoreRowClickSelector;
   const mergedOnRow = useCallback(

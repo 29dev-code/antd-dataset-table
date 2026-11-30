@@ -203,6 +203,8 @@ function App() {
 | `rowClickSelect`    | `boolean`                              | `false` | 点击整行切换勾选(行内按钮/链接/复选框/展开图标不触发)                            |
 | `ignoreRowClickSelector` | `string`                          | —       | 追加到默认忽略列表的 CSS 选择器, 命中元素点击不勾选                              |
 
+**复选框常显**: 传入 `selectionConfig` 后, 首列始终是复选框列(固定在最左), 勾选任意行会自动进入多选模式并在底部展开批量操作栏 —— 因此切换模式不会改变任何列的位置, 表格不会跳动。`开启多选` 按钮仅用于"先进入模式再选"。点整行勾选(`rowClickSelect`)仍限定在多选模式内, 避免浏览时误选。
+
 ### PaginationConfig
 
 | 属性              | 类型                                       | 默认值                 | 说明             |

@@ -33,6 +33,8 @@ export function useSelection<RecordType extends Record<keyof RecordType, unknown
 
   const keysRef = useRef<React.Key[]>(selectedKeys);
   keysRef.current = selectedKeys;
+  const selectModeRef = useRef(isSelectMode);
+  selectModeRef.current = isSelectMode;
   const configRef = useRef(selectionConfig);
   configRef.current = selectionConfig;
 
@@ -61,6 +63,8 @@ export function useSelection<RecordType extends Record<keyof RecordType, unknown
   }, [keySignature, dataSourceIndex]);
 
   const commit = useCallback((nextKeys: React.Key[]) => {
+    // 复选框常显: 用户直接勾选即视为要批量操作, 自动进入多选模式(页面不产生任何布局变化)
+    if (nextKeys.length > 0 && !selectModeRef.current) setIsSelectMode(true);
     const nextMap = new Map<React.Key, RecordType>();
     for (const key of nextKeys) {
       const record = recordMapRef.current.get(key) ?? dataSourceIndexRef.current.get(key);
@@ -93,14 +97,11 @@ export function useSelection<RecordType extends Record<keyof RecordType, unknown
       columnWidth: 32,
       // 多列横向滚动时复选框列不应被推出视野
       fixed: true,
-      // 未进入多选模式时该列仍然占位(只渲染空白), 这样切换模式不会把整表内容横向推走
-      hideSelectAll: !isSelectMode,
-      renderCell: isSelectMode ? undefined : () => null,
       onChange: (newKeys: React.Key[]) => commit(newKeys),
     };
     // keySignature 变化时 selectedRowKeys 才有实质变化, 用它代替数组身份做依赖
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isSelectMode, selectionConfig, keySignature, commit]);
+  }, [selectionConfig, keySignature, commit]);
 
   /** 可解析到的记录; 跨页未加载的记录还原不了, 数量以 selectedCount 为准 */
   const selectedRows = useMemo(() => {
