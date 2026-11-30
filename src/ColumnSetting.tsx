@@ -1,7 +1,6 @@
-import { HolderOutlined, SettingOutlined } from "@ant-design/icons";
+import { EyeInvisibleOutlined, EyeOutlined, HolderOutlined, SettingOutlined } from "@ant-design/icons";
 import {
   DndContext,
-  DragOverlay,
   KeyboardSensor,
   PointerSensor,
   pointerWithin,
@@ -11,6 +10,7 @@ import {
   useSensors,
   type CollisionDetection,
   type DragEndEvent,
+  type DragMoveEvent,
   type DragOverEvent,
   type DragStartEvent,
   type UniqueIdentifier,
@@ -23,8 +23,8 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Button, Checkbox, Popover, Tooltip } from "antd";
-import React, { useCallback, useMemo, useRef, useState } from "react";
+import { Button, Popover } from "antd";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ColumnConfig, ColumnSettingConfig } from "./types";
 
 type ZoneId = "left" | "normal" | "right";
@@ -32,15 +32,8 @@ type Zones = Record<ZoneId, ColumnConfig[]>;
 
 const ZONE_IDS: ZoneId[] = ["left", "normal", "right"];
 const ZONE_DROPPABLE_PREFIX = "__zone__:";
-const ROW_HEIGHT = 32;
 
 const DEFAULT_LABELS: Record<ZoneId, string> = { left: "左固定", normal: "不固定", right: "右固定" };
-
-const ZONE_HINTS: Record<ZoneId, string> = {
-  left: "横向滚动时吸附在左侧",
-  normal: "随内容一起横向滚动",
-  right: "横向滚动时吸附在右侧",
-};
 
 interface ColumnSettingProps {
   columnConfigs: ColumnConfig[];
@@ -103,47 +96,36 @@ const SortableItem = React.memo(function SortableItem({ config, onVisibleChange 
   return (
     <div
       ref={setNodeRef}
-      className="dtable-setting-item"
+      className="dts-item"
+      data-hidden={!config.visible}
       style={{
-        display: "flex",
-        alignItems: "center",
-        gap: 6,
-        height: ROW_HEIGHT,
-        padding: "0 6px",
-        // 拖动中的项由 DragOverlay 承载, 原位只留残影, 因此不再跟随位移
+        // 拖动中的项由 body 上的浮层承载, 原位只留残影, 因此不再跟随位移
         transform: isDragging ? undefined : CSS.Translate.toString(transform),
         transition,
-        opacity: isDragging ? 0.3 : 1,
+        opacity: isDragging ? 0.28 : 1,
       }}
     >
       <span
         {...attributes}
         {...listeners}
-        className="dtable-setting-handle"
-        style={{ display: "flex", alignItems: "center", padding: 2, borderRadius: 4 }}
+        className="dts-handle"
         aria-label={`拖动调整 ${config.title} 的位置或固定状态`}
       >
         <HolderOutlined style={{ fontSize: 12 }} />
       </span>
-      <span
-        style={{
-          flex: 1,
-          minWidth: 0,
-          overflow: "hidden",
-          textOverflow: "ellipsis",
-          whiteSpace: "nowrap",
-          fontSize: 13,
-          opacity: config.visible ? 1 : 0.45,
-        }}
-        title={config.title}
-      >
+      <span className="dts-name" title={config.title}>
         {config.title}
       </span>
-      <Checkbox
-        checked={config.visible}
-        onChange={(event) => onVisibleChange(config.key, event.target.checked)}
-        aria-label={`显示 ${config.title}`}
-      />
+      <button
+        type="button"
+        className="dts-eye"
+        aria-label={config.visible ? `隐藏 ${config.title}` : `显示 ${config.title}`}
+        aria-pressed={config.visible}
+        title={config.visible ? "隐藏该列" : "显示该列"}
+        onClick={() => onVisibleChange(config.key, !config.visible)}
+      >
+        {config.visible ? <EyeOutlined style={{ fontSize: 13 }} /> : <EyeInvisibleOutlined style={{ fontSize: 13 }} />}
+      </button>
     </div>
   );
 });
@@ -151,57 +133,60 @@ const SortableItem = React.memo(function SortableItem({ config, onVisibleChange 
 interface ZoneAreaProps {
   zoneId: ZoneId;
   label: string;
-  hint: string;
   items: ColumnConfig[];
   onVisibleChange: (key: string, visible: boolean) => void;
 }
 
-function ZoneArea({ zoneId, label, hint, items, onVisibleChange }: ZoneAreaProps) {
+function ZoneArea({ zoneId, label, items, onVisibleChange }: ZoneAreaProps) {
   const { setNodeRef, isOver } = useDroppable({ id: `${ZONE_DROPPABLE_PREFIX}${zoneId}` });
 
+  // 列多时区内滚动: 滚动条在 macOS 上是覆盖式的, 静止时看不见, 用底部渐隐提示还有内容
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const [overflow, setOverflow] = useState(false);
+  const [atEnd, setAtEnd] = useState(false);
+
+  useLayoutEffect(() => {
+    const element = listRef.current;
+    if (!element) return;
+    const update = () => {
+      const scrollable = element.scrollHeight - element.clientHeight > 1;
+      setOverflow(scrollable);
+      setAtEnd(!scrollable || element.scrollHeight - element.scrollTop - element.clientHeight <= 2);
+    };
+    update();
+  }, [items.length]);
+
+  const handleScroll = useCallback(() => {
+    const element = listRef.current;
+    if (!element) return;
+    setAtEnd(element.scrollHeight - element.scrollTop - element.clientHeight <= 2);
+  }, []);
+
   return (
-    <div style={{ marginBottom: 10 }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
-        <span style={{ fontSize: 12, fontWeight: 500 }}>{label}</span>
-        <Tooltip title={hint} placement="left">
-          <span style={{ fontSize: 11, opacity: 0.45, cursor: "default" }}>{items.length}</span>
-        </Tooltip>
-      </div>
-      <div
-        ref={setNodeRef}
-        className="dtable-setting-zone"
-        data-over={isOver}
-        style={{
-          minHeight: ROW_HEIGHT + 8,
-          padding: 4,
-          borderRadius: 8,
-          border: "1px dashed rgba(128,128,128,.35)",
-        }}
-      >
+    <section className="dts-zone" data-fixed={zoneId !== "normal"}>
+      <header className="dts-zone-head">
+        <span className="dts-rail" aria-hidden="true" />
+        <span className="dts-zone-label">{label}</span>
+        <span className="dts-zone-count">{items.length}</span>
+      </header>
+      <div ref={setNodeRef} className="dts-drop" data-over={isOver}>
         {/* 每个区独立滚动: 列多时三个区的标题始终可见, 跨区拖动不用先滚到别处 */}
-        <div style={{ maxHeight: ROW_HEIGHT * 4 + 8, overflowY: "auto" }}>
+        <div
+          ref={listRef}
+          className="dts-list"
+          data-overflow={overflow}
+          data-at-end={atEnd}
+          onScroll={handleScroll}
+        >
           <SortableContext id={zoneId} items={items.map((item) => item.key)} strategy={verticalListSortingStrategy}>
             {items.map((item) => (
               <SortableItem key={item.key} config={item} onVisibleChange={onVisibleChange} />
             ))}
           </SortableContext>
-          {items.length === 0 && (
-            <div
-              style={{
-                height: ROW_HEIGHT,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                fontSize: 12,
-                opacity: 0.35,
-              }}
-            >
-              拖到此区域
-            </div>
-          )}
+          {items.length === 0 && <div className="dts-empty">拖动列到此区域</div>}
         </div>
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -222,7 +207,9 @@ const ColumnSetting: React.FC<ColumnSettingProps> = ({ columnConfigs, onChange, 
   // 拖动期间的临时工作副本: 跨区搬运要即时反馈, 松手才提交给父组件
   const [dragZones, setDragZones] = useState<Zones | null>(null);
   const dragZonesRef = useRef<Zones | null>(null);
-  const [activeKey, setActiveKey] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
+  // 拖动浮层手动挂到 body: 面板在 Popover 里, 祖先的 transform 会让 position:fixed 失效
+  const overlayRef = useRef<HTMLDivElement | null>(null);
 
   const working = dragZones ?? zones;
 
@@ -246,14 +233,48 @@ const ColumnSetting: React.FC<ColumnSettingProps> = ({ columnConfigs, onChange, 
     [onChange]
   );
 
+  const positionOverlay = useCallback((rect: { left: number; top: number; width: number; height: number }) => {
+    const element = overlayRef.current;
+    if (!element) return;
+    element.style.width = `${Math.round(rect.width)}px`;
+    element.style.height = `${Math.round(rect.height)}px`;
+    element.style.transform = `translate3d(${Math.round(rect.left)}px, ${Math.round(rect.top)}px, 0)`;
+  }, []);
+
+  const removeOverlay = useCallback(() => {
+    overlayRef.current?.remove();
+    overlayRef.current = null;
+  }, []);
+
+  useEffect(() => removeOverlay, [removeOverlay]);
+
   const handleDragStart = useCallback(
     (event: DragStartEvent) => {
       const snapshot = splitConfigs(columnConfigsRef.current, allowFixedRef.current);
       dragZonesRef.current = snapshot;
       setDragZones(snapshot);
-      setActiveKey(String(event.active.id));
+      setDragging(true);
+
+      const activeId = String(event.active.id);
+      const title = columnConfigsRef.current.find((config) => config.key === activeId)?.title ?? "";
+      removeOverlay();
+      const element = document.createElement("div");
+      element.className = "dts-overlay";
+      element.textContent = title;
+      document.body.appendChild(element);
+      overlayRef.current = element;
+      const rect = event.active.rect.current.translated ?? event.active.rect.current.initial;
+      if (rect) positionOverlay(rect);
     },
-    []
+    [positionOverlay, removeOverlay]
+  );
+
+  const handleDragMove = useCallback(
+    (event: DragMoveEvent) => {
+      const rect = event.active.rect.current.translated;
+      if (rect) positionOverlay(rect);
+    },
+    [positionOverlay]
   );
 
   const handleDragOver = useCallback((event: DragOverEvent) => {
@@ -299,80 +320,57 @@ const ColumnSetting: React.FC<ColumnSettingProps> = ({ columnConfigs, onChange, 
 
       dragZonesRef.current = null;
       setDragZones(null);
-      setActiveKey(null);
+      setDragging(false);
+      removeOverlay();
 
       const flattened = flattenZones(next, allowFixedRef.current);
       // 顺序 / 固定状态 / 显隐都没变就不打扰父组件, 省掉一次全表重渲染与持久化写入
       if (toSignature(flattened) === toSignature(columnConfigsRef.current)) return;
       onChange(flattened);
     },
-    [onChange]
+    [onChange, removeOverlay]
   );
 
   const handleDragCancel = useCallback(() => {
     dragZonesRef.current = null;
     setDragZones(null);
-    setActiveKey(null);
-  }, []);
-
-  const activeConfig = useMemo(() => {
-    if (!activeKey) return null;
-    for (const zoneId of ZONE_IDS) {
-      const found = working[zoneId].find((config) => config.key === activeKey);
-      if (found) return found;
-    }
-    return null;
-  }, [activeKey, working]);
+    setDragging(false);
+    removeOverlay();
+  }, [removeOverlay]);
 
   const content = useMemo(
     () => (
-      <div style={{ width: 288 }}>
+      <div className="dts-panel" data-dragging={dragging}>
+        <div className="dts-head">
+          <span className="dts-title">列设置</span>
+          <button type="button" className="dts-reset" onClick={onReset}>
+            重置
+          </button>
+        </div>
+
         <DndContext
           sensors={sensors}
           collisionDetection={collisionDetection}
           onDragStart={handleDragStart}
+          onDragMove={handleDragMove}
           onDragOver={handleDragOver}
           onDragEnd={handleDragEnd}
           onDragCancel={handleDragCancel}
         >
-          <div style={{ maxHeight: 420, overflowY: "auto", paddingRight: 2 }}>
+          <div className="dts-body">
             {ZONE_IDS.filter((zoneId) => allowFixed || zoneId === "normal").map((zoneId) => (
               <ZoneArea
                 key={zoneId}
                 zoneId={zoneId}
                 label={labels[zoneId]}
-                hint={ZONE_HINTS[zoneId]}
                 items={working[zoneId]}
                 onVisibleChange={handleVisibleChange}
               />
             ))}
           </div>
-          <DragOverlay dropAnimation={null}>
-            {activeConfig ? (
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 6,
-                  height: ROW_HEIGHT,
-                  padding: "0 8px",
-                  fontSize: 13,
-                  borderRadius: 6,
-                  background: "rgba(22,119,255,.12)",
-                  border: "1px solid rgba(22,119,255,.5)",
-                  cursor: "grabbing",
-                }}
-              >
-                <HolderOutlined style={{ fontSize: 12, opacity: 0.6 }} />
-                {activeConfig.title}
-              </div>
-            ) : null}
-          </DragOverlay>
         </DndContext>
 
-        <Button size="small" block style={{ marginTop: 10 }} onClick={onReset}>
-          重置
-        </Button>
+        <div className="dts-hint">{allowFixed ? "拖动调整顺序 · 拖到左右区域可固定" : "拖动调整顺序"}</div>
       </div>
     ),
     [
@@ -386,7 +384,8 @@ const ColumnSetting: React.FC<ColumnSettingProps> = ({ columnConfigs, onChange, 
       labels,
       working,
       handleVisibleChange,
-      activeConfig,
+      handleDragMove,
+      dragging,
       onReset,
     ]
   );
