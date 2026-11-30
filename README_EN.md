@@ -203,7 +203,9 @@ Both features are driven by the header handle and the column setting panel. All 
 | `rowClickSelect`    | `boolean`                              | `false` | Click a row to toggle selection (buttons/links/checkboxes/expand icons are ignored)                       |
 | `ignoreRowClickSelector` | `string`                          | —       | Extra CSS selector appended to the default ignore list                                                   |
 
-**Checkboxes live inside the index column**: in selection mode the checkbox appears in the row-number cell instead of a dedicated column, and the column falls back to a plain number when selection mode is off — column count and widths never change, so toggling the mode neither shifts the table nor leaves an empty gutter. The header checkbox selects the current page, `Shift`-click selects a range, and checking any row enters selection mode automatically. Row-click selection (`rowClickSelect`) stays gated on selection mode to avoid accidental selection while browsing.
+**Checkboxes live inside the index column**: when selection is on, that cell swaps the row number for a checkbox (never both), and swaps back when selection is off — column count and widths never change, so toggling the mode neither shifts the table nor leaves an empty gutter. The header checkbox selects the current page, `Shift`-click selects a range, and checking any row enters selection mode automatically. Row-click selection (`rowClickSelect`) stays gated on selection mode to avoid accidental selection while browsing.
+
+With `forcedSelectMode: true` selection can never be closed, so the layout is stable by definition — in that case a dedicated 32px checkbox column is added and the index column keeps plain numbers (`[checkbox][index]`).
 
 ### PaginationConfig
 

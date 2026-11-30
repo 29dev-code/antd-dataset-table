@@ -194,49 +194,68 @@ function DatasetTableInner<RecordType extends Record<keyof RecordType, unknown>>
     resetColumnConfig();
   }, [resetColumnConfig]);
 
-  // 复选框并进序号列(而不是单独占一列): 关闭多选时列宽不变, 所以切换模式不会把表格推走,
-  // 也不会像常驻复选框列那样在未开启时留一条空槽.
+  // 复选框并进序号列(不单独占一列), 所以关闭多选时列宽列数都不变, 切换不会推走表格.
+  // 例外: forcedSelectMode 下多选常开、不会来回切, 才能安全地多给一列专门放复选框.
+  const dedicatedSelectColumn = Boolean(selectionConfig?.forcedSelectMode);
+  const inlineCheckbox = isSelectMode && !dedicatedSelectColumn;
+
+  const renderRowCheckbox = useCallback(
+    (record: RecordType, rowIndex: number) => (
+      <Checkbox
+        checked={selectedKeySet.has(record[rowKey] as React.Key)}
+        onClick={(event) => event.stopPropagation()}
+        onChange={(event) => toggleRow(record, { shiftKey: (event.nativeEvent as MouseEvent).shiftKey })}
+        aria-label={`选择第 ${rowIndex + 1} 行`}
+      />
+    ),
+    [selectedKeySet, toggleRow, rowKey]
+  );
+
+  const headerCheckbox = useMemo(
+    () => (
+      <Checkbox
+        checked={allPageSelected}
+        indeterminate={somePageSelected}
+        onChange={toggleAllPage}
+        aria-label="全选当前页"
+      />
+    ),
+    [allPageSelected, somePageSelected, toggleAllPage]
+  );
+
   const indexColumn = useMemo<ColumnType<RecordType>>(() => {
-    const numberCell = (content: React.ReactNode, showCheckbox: boolean, checkbox: React.ReactNode) => (
-      <span className="dts-index-cell">
-        {/* 未开启多选时完全不渲染复选框, 避免留一个宽度为 0 但可被 tab 到的隐藏控件 */}
-        <span className="dts-index-check" data-on={showCheckbox}>
-          {showCheckbox ? checkbox : null}
-        </span>
-        {content}
+    // 序号与复选框共用一格, 靠 CSS 交叉淡入淡出切换, 两者都居中对齐不会跳动
+    const cell = (content: React.ReactNode, checkbox: React.ReactNode) => (
+      <span className="dts-index-cell" data-select={inlineCheckbox}>
+        <span className="dts-index-num">{content}</span>
+        <span className="dts-index-check">{checkbox}</span>
       </span>
     );
 
     return {
       key: "__index__",
-      // 多选模式下表头让位给全选框(带 "序号" 文字会挤成两行), 关闭时恢复文字
-      title: isSelectMode ? (
-        <Checkbox
-          checked={allPageSelected}
-          indeterminate={somePageSelected}
-          onChange={toggleAllPage}
-          aria-label="全选当前页"
-        />
-      ) : (
-        "序号"
-      ),
+      title: cell("序号", headerCheckbox),
       dataIndex: "index",
       width: 60,
       align: "center",
       fixed: "left",
-      render: (_value: unknown, record: RecordType, rowIndex: number) =>
-        numberCell(
-          rowIndex + 1,
-          isSelectMode,
-          <Checkbox
-            checked={selectedKeySet.has(record[rowKey] as React.Key)}
-            onClick={(event) => event.stopPropagation()}
-            onChange={(event) => toggleRow(record, { shiftKey: (event.nativeEvent as MouseEvent).shiftKey })}
-            aria-label={`选择第 ${rowIndex + 1} 行`}
-          />
-        ),
+      render: (_value: unknown, record: RecordType, rowIndex: number) => cell(rowIndex + 1, renderRowCheckbox(record, rowIndex)),
     };
-  }, [isSelectMode, allPageSelected, somePageSelected, toggleAllPage, selectedKeySet, toggleRow, rowKey]);
+  }, [inlineCheckbox, headerCheckbox, renderRowCheckbox]);
+
+  // 强制多选模式: 多给一列专门放复选框, 序号列回归纯数字
+  const selectColumn = useMemo<ColumnType<RecordType> | null>(() => {
+    if (!dedicatedSelectColumn) return null;
+    return {
+      key: "__select__",
+      title: headerCheckbox,
+      width: 32,
+      align: "center",
+      fixed: "left",
+      className: "dts-select-cell",
+      render: (_value: unknown, record: RecordType, rowIndex: number) => renderRowCheckbox(record, rowIndex),
+    };
+  }, [dedicatedSelectColumn, headerCheckbox, renderRowCheckbox]);
 
   const actionColumn = useMemo<ColumnType<RecordType> | null>(() => {
     if (!rowActionRender) return null;
@@ -306,10 +325,12 @@ function DatasetTableInner<RecordType extends Record<keyof RecordType, unknown>>
 
   // 列管线最终组装: [选择列][展开列] + 序号列 + 用户列 + (填充列) + 操作列
   const assembledColumns = useMemo<ColumnsType<RecordType>>(() => {
-    const allColumns: ColumnsType<RecordType> = [indexColumn, ...builtColumns];
+    const allColumns: ColumnsType<RecordType> = [];
+    if (selectColumn) allColumns.push(selectColumn);
+    allColumns.push(indexColumn, ...builtColumns);
     if (actionColumn) allColumns.push(actionColumn);
     return allColumns;
-  }, [indexColumn, builtColumns, actionColumn]);
+  }, [selectColumn, indexColumn, builtColumns, actionColumn]);
 
   // antd 内部还会自动补选择列(32)与展开列(40): 它们不在 columns 里但占实际宽度.
   // 展开列只在提供了 expandedRowRender 时才插入(见 @rc-component/table Table.js:153),
