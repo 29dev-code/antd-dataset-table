@@ -277,11 +277,10 @@ const App: React.FC = () => {
                         批量操作
                       </Button>
                     ),
-                    onChange: (records, keys) => {
+                    onChange: (_records, keys) => {
                       // keys 是唯一真相(含跨页未加载的记录), records 只用于批量操作
                       setSelectedRowKeys(keys);
                       setSelectedCount(keys.length);
-                      void records;
                     },
                   }
                 : undefined

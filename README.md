@@ -229,6 +229,7 @@ function App() {
 | `SelectionConfig`   | 多选配置类型                         |
 | `ResizeConfig`      | 列宽拖动配置类型                     |
 | `ColumnSettingConfig` | 列设置面板配置类型                 |
+| `createIndexColumn` | 生成序号列的工厂函数(已选弹窗等处复用) |
 | `PaginationConfig`  | 分页配置类型                         |
 
 ## 本地开发

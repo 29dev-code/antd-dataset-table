@@ -229,6 +229,7 @@ With `forcedSelectMode: true` selection can never be closed, so the layout is st
 | `ColumnFixedType`   | Column fixed state type (`"left" \| "right"`)     |
 | `ResizeConfig`      | Column resize config type                        |
 | `ColumnSettingConfig` | Column setting panel config type               |
+| `createIndexColumn` | Factory for the index column (reused by the selected-rows popover)         |
 | `PaginationConfig`  | Pagination config type                           |
 
 ## Development

@@ -1,0 +1,108 @@
+import type { ColumnsType, ColumnType } from "antd/es/table";
+import type { ColumnConfig, ColumnItem } from "./types";
+import { DEFAULT_COLUMN_WIDTH, resolveColumnWidth } from "./types";
+
+/** 填充列 key: 列宽总和不足容器宽度时补一列, 让表格宽度精确等于容器宽度 */
+export const FILLER_COLUMN_KEY = "__dataset_table_filler__";
+
+export const INDEX_COLUMN_WIDTH = 60;
+export const ACTION_COLUMN_WIDTH = 160;
+/** antd 会给 expandable 自动补一列展开列, 它不在 columns 里但占实际宽度 */
+export const EXPAND_COLUMN_WIDTH = 40;
+
+export interface ResizeHandlers {
+  onResizeStart: (event: React.PointerEvent<HTMLElement>, columnKey: string) => void;
+  onResizeReset: (event: React.MouseEvent<HTMLElement>, columnKey: string) => void;
+}
+
+/**
+ * ColumnItem.render 的签名是 `{ record, index }`, 与 antd 的 `(value, record, index)` 不同,
+ * 这里做一层适配. 只在 columns 变化时调用, 渲染期不产生新函数.
+ */
+export function toAntdColumns<RecordType>(columns: ColumnItem<RecordType>[]): ColumnsType<RecordType> {
+  return columns.map((column) => {
+    if (!column.render) return { ...column };
+    const columnRender = column.render;
+    return {
+      ...column,
+      render: (_value: unknown, record: RecordType, index: number) => columnRender({ record, index }),
+    };
+  });
+}
+
+/**
+ * 按列配置把用户列铺成 antd 列:
+ * 顺序取配置顺序(配置已按固定区稳定分区), 过滤隐藏列, 注入宽度 / 固定状态 / 拖动条.
+ */
+export function applyColumnConfig<RecordType>(
+  dataColumns: ColumnsType<RecordType>,
+  configs: ColumnConfig[],
+  options: { resizeEnabled: boolean } & ResizeHandlers
+): ColumnsType<RecordType> {
+  const { resizeEnabled, onResizeStart, onResizeReset } = options;
+  const columnMap = new Map(dataColumns.map((column) => [String(column.key), column]));
+
+  const result: ColumnsType<RecordType> = [];
+  for (const config of configs) {
+    if (!config.visible) continue;
+    const column = columnMap.get(config.key);
+    if (!column) continue;
+
+    const declaredWidth = typeof column.width === "number" ? column.width : undefined;
+    // 开启拖动时必须每列都有数值宽度: fixed 布局下没有宽度的列会均分剩余空间, 不可控
+    const width = resizeEnabled ? resolveColumnWidth(config, declaredWidth) : (config.width ?? declaredWidth);
+
+    const next: ColumnType<RecordType> = { ...column, width, fixed: config.fixed };
+
+    if (resizeEnabled) {
+      const userHeaderCell = column.onHeaderCell;
+      next.onHeaderCell = (columnInfo) => {
+        const userProps = userHeaderCell?.(columnInfo) ?? {};
+        return {
+          ...userProps,
+          resizeKey: config.key,
+          resizable: true,
+          onResizeStart,
+          onResizeReset,
+        } as unknown as React.ThHTMLAttributes<HTMLTableCellElement>;
+      };
+    }
+
+    result.push(next);
+  }
+
+  return result;
+}
+
+/** 列宽总和; 没有数值宽度的列按兜底宽度计算 */
+export function sumColumnWidths<RecordType>(columns: ColumnsType<RecordType>, extraWidth = 0): number {
+  return columns.reduce(
+    (sum, column) => sum + (typeof column.width === "number" ? column.width : DEFAULT_COLUMN_WIDTH),
+    extraWidth
+  );
+}
+
+/**
+ * 内容宽度不足容器时补一列不可见的填充列.
+ * 必须插在右固定列之前, 否则右固定列不再位于数组末尾, antd 的 sticky 会错位.
+ */
+export function insertFillerColumn<RecordType>(
+  columns: ColumnsType<RecordType>,
+  fillerWidth: number
+): ColumnsType<RecordType> {
+  if (fillerWidth <= 1) return columns;
+
+  const filler: ColumnType<RecordType> = {
+    key: FILLER_COLUMN_KEY,
+    title: "",
+    dataIndex: FILLER_COLUMN_KEY,
+    width: fillerWidth,
+    className: "dtable-filler-cell",
+    render: () => null,
+  };
+
+  const next = [...columns];
+  const insertAt = next.findIndex((column) => column.fixed === "right");
+  next.splice(insertAt < 0 ? next.length : insertAt, 0, filler);
+  return next;
+}

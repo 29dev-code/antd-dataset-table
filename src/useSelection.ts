@@ -37,7 +37,7 @@ export function useSelection<RecordType extends Record<keyof RecordType, unknown
   const configRef = useRef(selectionConfig);
   configRef.current = selectionConfig;
 
-  // key → record 缓存, 放 ref 避免每次勾选都换 rowSelection 对象身份(会触发整表重渲染)
+  // key → record 缓存, 放 ref: 勾选时只改它, 不参与渲染, 避免额外的状态更新
   const recordMapRef = useRef<Map<React.Key, RecordType>>(new Map());
 
   // 当前页数据索引: 用于把外部传入但缓存里没有的 key 解析成记录
@@ -62,7 +62,7 @@ export function useSelection<RecordType extends Record<keyof RecordType, unknown
   }, [keySignature, dataSourceIndex]);
 
   const commit = useCallback((nextKeys: React.Key[]) => {
-    // 复选框常显: 用户直接勾选即视为要批量操作, 自动进入多选模式(页面不产生任何布局变化)
+    // 勾选即视为要批量操作: 自动进入多选模式, 布局没有任何变化(复选框与序号共用一格)
     if (nextKeys.length > 0 && !selectModeRef.current) setIsSelectMode(true);
     const nextMap = new Map<React.Key, RecordType>();
     for (const key of nextKeys) {

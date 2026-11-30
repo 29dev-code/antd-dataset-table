@@ -27,7 +27,9 @@ npm run typecheck    # tsc --noEmit
 ### 库本体 (src/)
 
 - `index.ts` — 唯一入口, 导出 `DatasetTable` 与所有类型 (`ColumnItem`、`ColumnConfig`、`ColumnFixedType`、`SelectionConfig`、`ResizeConfig`、`ColumnSettingConfig`、`PaginationConfig`、`createIndexColumn`)。
-- `DatasetTable.tsx` — 主组件。继承 antd `TableProps` 但排除 `rowKey`/`columns`/`rowSelection`/`pagination`/`sticky`/`showSorterTooltip`/`scroll`/`tableLayout`（由组件内部接管）。
+- `DatasetTable.tsx` — 主组件(负责把各 hook 与列管线接起来)。继承 antd `TableProps` 但排除 `rowKey`/`columns`/`rowSelection`/`pagination`/`sticky`/`showSorterTooltip`/`scroll`/`tableLayout`(由组件内部接管)。
+- `columns.ts` — 纯函数列管线: `toAntdColumns`(render 签名适配) / `applyColumnConfig`(顺序+显隐+宽度+固定+拖动条) / `sumColumnWidths` / `insertFillerColumn`, 以及各列宽度常量。
+- `TableFooter.tsx` — 页脚(左侧选择态操作 + 右侧分页与列设置)。
 - `useColumnConfig.ts` — 列配置唯一真相: 顺序 / 显隐 / 宽度 / 固定 + localStorage v2 持久化 + columns 变更时的 left-join 校正 + 分区归一化 (`normalizeColumnConfigs`)。
 - `useColumnResize.ts` — 列宽拖动状态机。拖动期只写 `<col>` 的 `style.width`(表头/表体/固定列副本全同步), pointerup 才提交一次; 全局监听必须用捕获阶段。
 - `ResizableHeaderCell.tsx` — 自定义表头单元格, 渲染右侧拖动条, 必须原样透传 `style`(含 `insetInlineStart` 与 `--z-offset`)。
@@ -40,11 +42,11 @@ npm run typecheck    # tsc --noEmit
 
 ### 核心数据流
 
-**列的四层管线**: `dataColumns`（用户传入的 `ColumnItem[]`, 其中 `render` 被适配为 `{record, index}` 签名）→ `columnConfigs`（`{key, title, visible, width?, fixed?}` 数组, 顺序 + 显隐 + 宽度 + 固定, 持久化到 localStorage, key 为 `` `table-column-${name}` ``）→ `builtColumns`（按 config 顺序注入 `width` / `fixed` / `onHeaderCell` 拖动条）→ `tableColumns`（拼上 序号列 + 填充列 + 操作列）。
+**列的四层管线**(实现集中在 `columns.ts`): `dataColumns`（用户传入的 `ColumnItem[]`, 其中 `render` 被适配为 `{record, index}` 签名）→ `columnConfigs`（`{key, title, visible, width?, fixed?}` 数组, 顺序 + 显隐 + 宽度 + 固定, 持久化到 localStorage, key 为 `` `table-column-${name}` ``）→ `builtColumns`（按 config 顺序注入 `width` / `fixed` / `onHeaderCell` 拖动条）→ `tableColumns`（拼上 序号列 + 填充列 + 操作列）。
 
 **分区不变量**: 配置数组的物理顺序恒等于渲染顺序, 且已按"左固定 → 不固定 → 右固定"稳定分区（antd 要求固定列连续）。三区面板只是这个数组的视图, 跨区拖动只改 `fixed` 再重新归一化。
 
-**多选完全受控**: `selectionConfig.selectedRowKeys` 是唯一真相, 勾选变化通过 `onChange(records, keys)` 通知父组件。复选框直接渲染在序号列内(不占独立列), 且与序号二选一(靠 `data-select` 交叉淡入淡出), 关闭多选时该列只剩序号 —— 既不产生 32px 横向位移, 也不留空列; `forcedSelectMode` 时多选不可关闭, 布局恒定, 此时才额外加一列 32px 复选框列(序号列保持纯数字); `commit` 时若 keys 非空且尚未在多选模式内, 自动 `setIsSelectMode(true)`。表头全选/半选由 `pageKeys` + `selectedKeySet` 自己算(不再用 antd 的 rowSelection), `Shift` 连选用 `lastToggledKeyRef` 做锚点。点整行勾选仍限定在多选模式内。内部 `recordMapRef`（key→record）只是缓存, 用于把 keys 还原成记录给批量操作/已选弹窗; 所有入口（复选框 / 行点击 / 弹窗移除 / 全选）都走同一个 `commit(nextKeys)`。跨页依赖 `preserveSelectedRowKeys: true`, 任何路径都不能裁剪 keys, 否则半选逻辑会错。
+**多选完全受控**: `selectionConfig.selectedRowKeys` 是唯一真相, 勾选变化通过 `onChange(records, keys)` 通知父组件。复选框直接渲染在序号列内(不占独立列), 且与序号二选一(靠 `data-select` 交叉淡入淡出), 关闭多选时该列只剩序号 —— 既不产生 32px 横向位移, 也不留空列; `forcedSelectMode` 时多选不可关闭, 布局恒定, 此时才额外加一列 32px 复选框列(序号列保持纯数字); `commit` 时若 keys 非空且尚未在多选模式内, 自动 `setIsSelectMode(true)`。表头全选/半选由 `pageKeys` + `selectedKeySet` 自己算(不再用 antd 的 rowSelection), `Shift` 连选用 `lastToggledKeyRef` 做锚点。点整行勾选仍限定在多选模式内。内部 `recordMapRef`（key→record）只是缓存, 用于把 keys 还原成记录给批量操作/已选弹窗; 所有入口（复选框 / 行点击 / 弹窗移除 / 全选）都走同一个 `commit(nextKeys)`。任何路径都不能裁剪 keys, 否则半选逻辑会错(跨页勾选靠 keys 全量保留, 不依赖 antd 的 preserveSelectedRowKeys)。
 
 **列宽拖动路径**: `pointerdown` → 实测表头宽度 + 收集容器内所有 `<col>` → 拖动期 rAF 节流直写 `col.style.width`（不触发 React 渲染）→ `pointerup` 提交一次到 `columnConfigs`。
 
