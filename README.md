@@ -6,7 +6,7 @@
 <p align="center">
   <a href="https://www.npmjs.com/package/antd-dataset-table"><img src="https://img.shields.io/npm/v/antd-dataset-table" alt="npm version" /></a>
   <a href="https://www.npmjs.com/package/antd-dataset-table"><img src="https://img.shields.io/npm/dm/antd-dataset-table" alt="npm downloads" /></a>
-  <a href="https://github.com/29dev-code/antd-dataset-table/blob/main/LICENSE"><img src="https://img.shields.io/npm/l/antd-dataset-table" alt="license" /></a>
+  <a href="https://github.com/29dev-code/antd-dataset-table/blob/master/LICENSE"><img src="https://img.shields.io/npm/l/antd-dataset-table" alt="license" /></a>
   <a href="https://github.com/29dev-code/antd-dataset-table"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen" alt="PRs Welcome" /></a>
 </p>
 
