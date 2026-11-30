@@ -271,7 +271,8 @@ function DatasetTableInner<RecordType extends Record<keyof RecordType, unknown>>
   // 展开列只在提供了 expandedRowRender 时才插入(见 @rc-component/table Table.js:153),
   // 算错这 40px 会让浏览器把差额摊给所有列, 固定列的 sticky 偏移随之整体错位.
   const hasExpandColumn = Boolean(expandable?.expandedRowRender);
-  const prefixWidth = (isSelectMode ? 32 : 0) + (hasExpandColumn ? 40 : 0);
+  // 选择列恒占位(见 useSelection 的 renderCell), 所以这里不随多选模式变化
+  const prefixWidth = (selectionConfig ? 32 : 0) + (hasExpandColumn ? 40 : 0);
 
   // 内容宽度(不含填充列), 用于 fixed 布局下的 scroll.x 计算
   const contentWidth = useMemo(

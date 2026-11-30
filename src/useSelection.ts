@@ -85,7 +85,7 @@ export function useSelection<RecordType extends Record<keyof RecordType, unknown
 
   const rowSelection: TableRowSelection<RecordType> | undefined = useMemo(() => {
     // selectionConfig 被移除时(如外部条件渲染)同时退出多选, 避免复选框列残留
-    if (!isSelectMode || !selectionConfig) return undefined;
+    if (!selectionConfig) return undefined;
     return {
       selectedRowKeys: keysRef.current,
       // antd 的 onChange 第二参只含当前页记录, 保留 key 才不会翻页丢选中
@@ -93,6 +93,9 @@ export function useSelection<RecordType extends Record<keyof RecordType, unknown
       columnWidth: 32,
       // 多列横向滚动时复选框列不应被推出视野
       fixed: true,
+      // 未进入多选模式时该列仍然占位(只渲染空白), 这样切换模式不会把整表内容横向推走
+      hideSelectAll: !isSelectMode,
+      renderCell: isSelectMode ? undefined : () => null,
       onChange: (newKeys: React.Key[]) => commit(newKeys),
     };
     // keySignature 变化时 selectedRowKeys 才有实质变化, 用它代替数组身份做依赖
