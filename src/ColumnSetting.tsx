@@ -369,8 +369,6 @@ const ColumnSetting: React.FC<ColumnSettingProps> = ({ columnConfigs, onChange, 
             ))}
           </div>
         </DndContext>
-
-        <div className="dts-hint">{allowFixed ? "拖动调整顺序 · 拖到左右区域可固定" : "拖动调整顺序"}</div>
       </div>
     ),
     [

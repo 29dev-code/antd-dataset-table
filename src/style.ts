@@ -19,6 +19,7 @@ const CSS = `
 .dts-reset:hover{opacity:1;background:rgba(128,128,128,.12)}
 .dts-body{max-height:396px;overflow-y:auto;margin:0 -2px;padding:0 2px}
 .dts-zone{margin-bottom:12px}
+.dts-zone:last-child{margin-bottom:0}
 .dts-zone-head{display:flex;align-items:center;gap:6px;padding:0 2px 6px}
 .dts-rail{width:2px;height:11px;border-radius:1px;background:currentColor;opacity:.3}
 .dts-zone[data-fixed="true"] .dts-rail{background:#1677ff;opacity:.55}
@@ -45,7 +46,6 @@ const CSS = `
 .dts-item[data-hidden="true"] .dts-eye{opacity:.3}
 .dts-item[data-hidden="true"]:hover .dts-eye{opacity:.6}
 .dts-empty{display:flex;align-items:center;height:32px;padding:0 8px 0 28px;font-size:12px;opacity:.32}
-.dts-hint{padding:10px 2px 0;font-size:11px;line-height:1.5;opacity:.38}
 .dts-overlay{position:fixed;top:0;left:0;z-index:2000;box-sizing:border-box;display:flex;align-items:center;gap:8px;height:32px;padding:0 10px;border-radius:6px;font-size:13px;background:rgba(22,119,255,.1);box-shadow:inset 0 0 0 1px rgba(22,119,255,.45),0 4px 12px rgba(0,0,0,.08);cursor:grabbing;pointer-events:none;will-change:transform}
 `;
 
