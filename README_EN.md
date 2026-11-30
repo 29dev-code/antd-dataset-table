@@ -1,6 +1,6 @@
 <p align="center">
   <h1 align="center">antd-dataset-table</h1>
-  <p align="center">A feature-rich data table component for Ant Design, with batch selection, column configuration, and auto-height support.</p>
+  <p align="center">A feature-rich data table component for Ant Design, with batch selection, column configuration, resizable & fixed columns, and auto-height support.</p>
 </p>
 
 <p align="center">
@@ -32,6 +32,8 @@ npm install antd-dataset-table
 | react-dom         | >=18.2.0 |
 | antd              | >=6.0.0  |
 | @ant-design/icons | >=5.0.0  |
+
+> Column setting drag-and-drop relies on `@dnd-kit`, bundled as a regular dependency. No extra install needed.
 
 ## Usage
 
@@ -83,14 +85,24 @@ function App() {
   dataSource={users}
   loading={false}
   size="middle"
+  resizable={{ minWidth: 80, maxWidth: 600 }}
+  columnSettingConfig={{
+    zoneLabels: { left: "Fixed left", normal: "Free", right: "Fixed right" },
+  }}
   expandable={{
     expandedRowRender: (record) => <div>Details for {record.name}</div>,
   }}
   rowActionRender={(record) => <a>View</a>}
   selectionConfig={{
     displayColumnKeys: ["id", "name"],
+    selectedRowKeys,
+    rowClickSelect: true,
     batchActionRender: (records) => <button>Batch Delete</button>,
-    onChange: (records) => setSelectedItems(records),
+    // `keys` is the source of truth (including rows not loaded yet); `records` is for batch actions only
+    onChange: (records, keys) => {
+      setSelectedRowKeys(keys);
+      setSelectedItems(records);
+    },
   }}
   paginationConfig={{
     page: 1,
@@ -104,9 +116,29 @@ function App() {
 />
 ```
 
+## Resizable & Fixed Columns
+
+Both features are driven by the header handle and the column setting panel. All state lives in a single `ColumnConfig` array (order + visibility + width + fixed) and is persisted to localStorage (`table-column-${name}`, schema v2; legacy bare-array configs are migrated automatically).
+
+**Resizing** (`resizable`)
+
+- Drag the right edge of a header cell. During the drag only the DOM is touched (no React render), and a single state commit happens on pointer-up — a 100-row table stays smooth.
+- Double-click the handle to reset that column, press `Esc` to cancel.
+- Widths are clamped by `minWidth` / `maxWidth`; columns without a declared width fall back to 120px.
+- Once enabled the table uses `tableLayout: "fixed"` and computes `scroll.x` from the sum of widths. When the sum is smaller than the container, an invisible filler column is appended so that rendered widths match the configured ones exactly (otherwise sticky offsets of fixed columns drift).
+
+**Fixed columns** (drag inside the panel)
+
+- The panel has three zones: fixed left / not fixed / fixed right (names configurable via `columnSettingConfig.zoneLabels`).
+- Dropping a column into another zone changes its fixed state; reordering inside a zone changes the order.
+- Render order is always `[selection][expand][index][left][normal][right][action]`, which satisfies antd's requirement that fixed columns stay contiguous.
+- Shadows and stacking are left entirely to antd (`-fix-start-shadow-show` / `--z-offset`); no custom shadow styles are applied.
+
+**Compatibility**: with `resizable` disabled, `scroll.x` stays `max-content` and the layout stays `auto` — identical to 1.0.x.
+
 ## API
 
-`DatasetTableProps` extends `TableProps` (with `rowKey`, `columns`, `rowSelection`, `pagination`, `sticky`, `showSorterTooltip`, and `scroll` omitted). All standard antd Table props (`loading`, `size`, `bordered`, `expandable`, `locale`, etc.) work as usual. `scroll` is auto-calculated from container height, and `showSorterTooltip` is forced to `false`.
+`DatasetTableProps` extends `TableProps` (with `rowKey`, `columns`, `rowSelection`, `pagination`, `sticky`, `showSorterTooltip`, `scroll`, and `tableLayout` omitted). All standard antd Table props (`loading`, `size`, `bordered`, `expandable`, `locale`, etc.) work as usual. `scroll` and `tableLayout` are auto-calculated from container size and column widths, and `showSorterTooltip` is forced to `false`.
 
 > Performance note: keep `columns`, `dataSource`, `selectionConfig` references stable with `useMemo` to avoid rebuilding column configs and selection state on every parent render.
 
@@ -124,6 +156,24 @@ function App() {
 | `extraActionRender` | `() => ReactNode`                   | —       | Extra action rendered at the footer left, alongside the multi-select button area                            |
 | `onSortChange`      | `(sortKey?: string) => void`        | —       | Sort change callback. Format: `"field"` (asc), `"-field"` (desc), `undefined` (no sort)                     |
 | `height`            | `number`                            | —       | Set a fixed scroll area height (`scroll.y`). When omitted, it is auto-computed from the container height    |
+| `resizable`         | `boolean \| ResizeConfig`           | `false` | Enable column resizing (drag the header's right edge, double-click to reset). Switches the table to `tableLayout: "fixed"` |
+| `columnSettingConfig` | `ColumnSettingConfig`             | —       | Column setting panel config (zone labels, whether fixed state can be changed)                              |
+
+### ResizeConfig
+
+| Property            | Type                                       | Default | Description                                              |
+| ------------------- | ------------------------------------------ | ------- | -------------------------------------------------------- |
+| `minWidth`          | `number`                                   | `80`    | Global minimum column width                              |
+| `maxWidth`          | `number`                                   | `800`   | Global maximum column width                              |
+| `getColumnMinWidth` | `(key: string) => number \| undefined`     | —       | Per-column minimum width override                        |
+| `onResizeEnd`       | `(widths: Record<string, number>) => void` | —       | Called after widths are committed (drag end / reset)     |
+
+### ColumnSettingConfig
+
+| Property     | Type                                                 | Default | Description                                                    |
+| ------------ | ---------------------------------------------------- | ------- | -------------------------------------------------------------- |
+| `zoneLabels` | `{ left?: string; normal?: string; right?: string }` | —       | Custom names for the three fixed zones                         |
+| `allowFixed` | `boolean`                                            | `true`  | When `false`, the panel degrades to a single sortable list     |
 
 ### ColumnItem
 
@@ -148,8 +198,10 @@ function App() {
 | `displayColumnKeys` | `string[]`                             | —       | Column keys to display in the selection panel (required)                                                 |
 | `selectedRowKeys`   | `React.Key[]`                          | —       | Selected row keys (required). Fully controlled: passed from outside, updated via the `onChange` callback |
 | `batchActionRender` | `(records: RecordType[]) => ReactNode` | —       | Batch action button render                                                                               |
-| `onChange`          | `(records: RecordType[]) => void`      | —       | Selection change callback                                                                                |
+| `onChange`          | `(records: RecordType[], keys: React.Key[]) => void` | —       | Selection change callback; `keys` is the source of truth                 |
 | `forcedSelectMode`  | `boolean`                              | `false` | Force selection mode on; when `true`, selection cannot be closed                                         |
+| `rowClickSelect`    | `boolean`                              | `false` | Click a row to toggle selection (buttons/links/checkboxes/expand icons are ignored)                       |
+| `ignoreRowClickSelector` | `string`                          | —       | Extra CSS selector appended to the default ignore list                                                   |
 
 ### PaginationConfig
 
@@ -170,6 +222,9 @@ function App() {
 | `ColumnItem`        | Column definition type                           |
 | `ColumnConfig`      | Column config state type (used by ColumnSetting) |
 | `SelectionConfig`   | Multi-select config type                         |
+| `ColumnFixedType`   | Column fixed state type (`"left" \| "right"`)     |
+| `ResizeConfig`      | Column resize config type                        |
+| `ColumnSettingConfig` | Column setting panel config type               |
 | `PaginationConfig`  | Pagination config type                           |
 
 ## Development

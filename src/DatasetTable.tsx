@@ -9,17 +9,39 @@ import type {
   TableCurrentDataSource,
   TablePaginationConfig,
 } from "antd/es/table/interface";
-import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import ColumnSetting from "./ColumnSetting";
+import ResizableHeaderCell from "./ResizableHeaderCell";
 import SelectedPopover from "./SelectedPopover";
-import type { ColumnConfig } from "./types";
-import { columnItemToConfig, createIndexColumn, type ColumnItem, type PaginationConfig, type SelectionConfig } from "./types";
+import { shouldIgnoreRowClick } from "./rowClick";
+import { ensureTableStyles } from "./style";
+import type {
+  ColumnConfig,
+  ColumnItem,
+  ColumnSettingConfig,
+  PaginationConfig,
+  ResizeConfig,
+  SelectionConfig,
+} from "./types";
+import {
+  createIndexColumn,
+  DEFAULT_COLUMN_WIDTH,
+  MAX_COLUMN_WIDTH,
+  MIN_COLUMN_WIDTH,
+  resolveColumnWidth,
+} from "./types";
+import { useColumnConfig } from "./useColumnConfig";
+import { useColumnResize } from "./useColumnResize";
 import { useSelection } from "./useSelection";
-import { useTableHeight } from "./useTableHeight";
+import { useTableHeight, useTableWidth } from "./useTableHeight";
+
+// 填充列 key: 列宽总和不足容器宽度时补一列, 让表格宽度精确等于容器宽度.
+// 否则浏览器会把多余空间摊给各列, 实际列宽与配置不一致, 固定列的 sticky 偏移就会错位.
+const FILLER_COLUMN_KEY = "__dataset_table_filler__";
 
 interface DatasetTableProps<RecordType> extends Omit<
   TableProps<RecordType>,
-  "rowKey" | "columns" | "rowSelection" | "pagination" | "sticky" | "showSorterTooltip" | "scroll"
+  "rowKey" | "columns" | "rowSelection" | "pagination" | "sticky" | "showSorterTooltip" | "scroll" | "tableLayout"
 > {
   name?: string;
   rowKey?: keyof RecordType;
@@ -31,6 +53,10 @@ interface DatasetTableProps<RecordType> extends Omit<
   onSortChange?: (sortKey?: string) => void;
   /** 固定表格滚动区高度(scroll.y); 不传时按容器实际高度自动计算 */
   height?: number;
+  /** 列宽拖动; 开启后表格切换为 fixed 布局(必须, 否则列宽只当 min-width 用) */
+  resizable?: boolean | ResizeConfig;
+  /** 列设置面板配置 */
+  columnSettingConfig?: ColumnSettingConfig;
 }
 
 // Footer 右侧(分页 + 列设置): 与左侧选择区域通过 memo 隔离, 选中项变化时不重渲染
@@ -39,6 +65,7 @@ interface FooterRightProps {
   columnConfigs: ColumnConfig[];
   onColumnConfigChange: (configs: ColumnConfig[]) => void;
   onResetColumnConfig: () => void;
+  columnSettingConfig?: ColumnSettingConfig;
 }
 
 const FooterRight = memo(function FooterRight({
@@ -46,6 +73,7 @@ const FooterRight = memo(function FooterRight({
   columnConfigs,
   onColumnConfigChange,
   onResetColumnConfig,
+  columnSettingConfig,
 }: FooterRightProps) {
   return (
     <Flex flex="50%" gap={8} justify="flex-end">
@@ -61,7 +89,12 @@ const FooterRight = memo(function FooterRight({
           onChange={paginationConfig.onChange}
         />
       )}
-      <ColumnSetting columnConfigs={columnConfigs} onChange={onColumnConfigChange} onReset={onResetColumnConfig} />
+      <ColumnSetting
+        columnConfigs={columnConfigs}
+        onChange={onColumnConfigChange}
+        onReset={onResetColumnConfig}
+        settingConfig={columnSettingConfig}
+      />
     </Flex>
   );
 });
@@ -83,71 +116,81 @@ function DatasetTableInner<RecordType extends Record<keyof RecordType, unknown>>
     size = "middle",
     bordered,
     height,
+    resizable,
+    columnSettingConfig,
+    components,
+    onRow,
     ...restProps
   } = props;
+
+  const resizeEnabled = Boolean(resizable);
+  const resizeOptions = typeof resizable === "object" ? resizable : undefined;
+  const minColumnWidth = resizeOptions?.minWidth ?? MIN_COLUMN_WIDTH;
+  const maxColumnWidth = resizeOptions?.maxWidth ?? MAX_COLUMN_WIDTH;
+
+  // 悬停/拖动态样式只注入一次
+  useLayoutEffect(() => {
+    ensureTableStyles();
+  }, []);
+
   const storageKey = name ? `table-column-${name}` : null;
-  const { isSelectMode, handleOpenSelectMode, handleCloseSelectMode, selectedRows, handleSelectedRowsChange, rowSelection } =
-    useSelection({ selectionConfig, dataSource, rowKey });
+  const {
+    configs: columnConfigs,
+    widthMap,
+    commitWidth,
+    resetWidth: resetColumnWidthByKey,
+    moveColumn,
+    reset: resetColumnConfig,
+  } = useColumnConfig({ storageKey, columns });
+
+  const {
+    isSelectMode,
+    handleOpenSelectMode,
+    handleCloseSelectMode,
+    selectedRows,
+    selectedCount,
+    toggleRow,
+    handleSelectedRowsChange,
+    rowSelection,
+  } = useSelection({ selectionConfig, dataSource, rowKey });
+
   const tableContainerRef = useRef<HTMLDivElement | null>(null);
-
   const availableHeight = useTableHeight(tableContainerRef, { size });
+  // 表头是否固定会决定 antd 用哪个节点做滚动容器, 变化时重新测量宽度
+  const containerWidth = useTableWidth(tableContainerRef, `${availableHeight}-${height ?? ""}-${isSelectMode}`);
 
-  // 从 localStorage 恢复列配置, 只保留仍存在 columns 中的配置项
-  const [columnConfigs, setColumnConfigs] = useState<ColumnConfig[]>(() => {
-    const defaultConfigs = columns.map(columnItemToConfig);
+  const resizeOptionsRef = useRef(resizeOptions);
+  resizeOptionsRef.current = resizeOptions;
 
-    if (!storageKey) return defaultConfigs;
-
-    if (typeof window === "undefined") return defaultConfigs;
-
-    try {
-      const stored = localStorage.getItem(storageKey);
-      if (!stored) return defaultConfigs;
-
-      const parsed: ColumnConfig[] = JSON.parse(stored);
-      const keySet = new Set(columns.map((column) => String(column.key)));
-      const valid = parsed.filter((column) => keySet.has(column.key));
-
-      return valid.length > 0 ? valid : defaultConfigs;
-    } catch {
-      return defaultConfigs;
-    }
+  const { startResize, resetColumnWidth } = useColumnResize({
+    containerRef: tableContainerRef,
+    enabled: resizeEnabled,
+    minWidth: minColumnWidth,
+    maxWidth: maxColumnWidth,
+    getColumnMinWidth: resizeOptions?.getColumnMinWidth,
+    onCommit: commitWidth,
+    onReset: resetColumnWidthByKey,
   });
 
-  // 同步 columns prop 变化(新增/移除列): 用 render 时 setState 替代 useEffect,
-  // 避免 set-state-in-effect 警告. React 18+ 自动批处理, 只触发一次额外渲染.
-  const columnKeys = useMemo(() => columns.map((column) => String(column.key)).join(","), [columns]);
-  const [previousColumnKeys, setPreviousColumnKeys] = useState(columnKeys);
-  if (columnKeys !== previousColumnKeys) {
-    setPreviousColumnKeys(columnKeys);
-    setColumnConfigs((previous) => {
-      const existingMap = new Map(previous.map((columnConfig) => [columnConfig.key, columnConfig]));
-      return columns.map((column) => {
-        const key = String(column.key);
-        const existing = existingMap.get(key);
-        return existing ?? columnItemToConfig(column);
-      });
-    });
-  }
-
+  // 列宽变化后通知外部(拖动结束 / 双击复位 / 重置), 首帧跳过
+  const widthSignature = useMemo(
+    () => columnConfigs.map((config) => `${config.key}:${config.width ?? ""}`).join("|"),
+    [columnConfigs]
+  );
+  const widthMapRef = useRef(widthMap);
+  widthMapRef.current = widthMap;
+  const isFirstWidthEffect = useRef(true);
   useEffect(() => {
-    if (storageKey && typeof window !== "undefined") {
-      try {
-        localStorage.setItem(storageKey, JSON.stringify(columnConfigs));
-      } catch {
-        // 静默失败, 避免存储满或禁用时崩溃
-      }
+    if (isFirstWidthEffect.current) {
+      isFirstWidthEffect.current = false;
+      return;
     }
-  }, [columnConfigs, storageKey]);
+    resizeOptionsRef.current?.onResizeEnd?.(widthMapRef.current);
+  }, [widthSignature]);
 
   const handleResetColumnConfig = useCallback(() => {
-    const defaultColumnConfigs = columns.map(columnItemToConfig);
-    setColumnConfigs(defaultColumnConfigs);
-  }, [columns]);
-
-  const handleColumnConfigChange = useCallback((newConfigs: ColumnConfig[]) => {
-    setColumnConfigs(newConfigs);
-  }, []);
+    resetColumnConfig();
+  }, [resetColumnConfig]);
 
   const indexColumn = useMemo(() => createIndexColumn<RecordType>(), []);
 
@@ -160,6 +203,8 @@ function DatasetTableInner<RecordType extends Record<keyof RecordType, unknown>>
       width: 160,
       align: "center",
       fixed: "right",
+      // 操作列整列不参与"点行勾选", 避免误触
+      onCell: () => ({ "data-row-select-ignore": true }) as React.HTMLAttributes<HTMLTableCellElement>,
       render: (_value, record) => rowActionRender(record),
     };
   }, [rowActionRender]);
@@ -179,37 +224,139 @@ function DatasetTableInner<RecordType extends Record<keyof RecordType, unknown>>
     });
   }, [columns]);
 
-  // 列管线最终组装: 按列配置的顺序与显隐过滤可见列, 前后拼接序号列与操作列
-  const tableColumns = useMemo<ColumnsType<RecordType>>(() => {
-    const columnMap = new Map(dataColumns.map((col) => [String(col.key), col]));
+  // 用户列: 按配置顺序取(配置已按固定区稳定分区), 注入宽度 / 固定 / 拖动条
+  const builtColumns = useMemo<ColumnsType<RecordType>>(() => {
+    const columnMap = new Map(dataColumns.map((column) => [String(column.key), column]));
+    const list: ColumnsType<RecordType> = [];
 
-    const orderedColumns = columnConfigs
-      .filter((config) => config.visible)
-      .map((config) => columnMap.get(config.key))
-      .filter((column): column is ColumnType<RecordType> => column != null);
+    for (const config of columnConfigs) {
+      if (!config.visible) continue;
+      const column = columnMap.get(config.key);
+      if (!column) continue;
 
-    const allColumns: ColumnsType<RecordType> = [indexColumn, ...orderedColumns];
+      const declaredWidth = typeof column.width === "number" ? column.width : undefined;
+      // 开启拖动时必须每列都有数值宽度: fixed 布局下没有宽度的列会均分剩余空间, 不可控
+      const width = resizeEnabled ? resolveColumnWidth(config, declaredWidth) : (config.width ?? declaredWidth);
+
+      const next: ColumnType<RecordType> = { ...column, width, fixed: config.fixed };
+
+      if (resizeEnabled) {
+        const userHeaderCell = column.onHeaderCell;
+        next.onHeaderCell = (columnInfo) => {
+          const userProps = userHeaderCell?.(columnInfo) ?? {};
+          return {
+            ...userProps,
+            resizeKey: config.key,
+            resizable: true,
+            onResizeStart: startResize,
+            onResizeReset: resetColumnWidth,
+          } as unknown as React.ThHTMLAttributes<HTMLTableCellElement>;
+        };
+      }
+
+      list.push(next);
+    }
+
+    return list;
+  }, [dataColumns, columnConfigs, resizeEnabled, startResize, resetColumnWidth]);
+
+  // 列管线最终组装: [选择列][展开列] + 序号列 + 用户列 + (填充列) + 操作列
+  const assembledColumns = useMemo<ColumnsType<RecordType>>(() => {
+    const allColumns: ColumnsType<RecordType> = [indexColumn, ...builtColumns];
     if (actionColumn) allColumns.push(actionColumn);
-
     return allColumns;
-  }, [dataColumns, columnConfigs, indexColumn, actionColumn]);
+  }, [indexColumn, builtColumns, actionColumn]);
+
+  // antd 内部还会自动补选择列(32)与展开列(40): 它们不在 columns 里但占实际宽度.
+  // 展开列只在提供了 expandedRowRender 时才插入(见 @rc-component/table Table.js:153),
+  // 算错这 40px 会让浏览器把差额摊给所有列, 固定列的 sticky 偏移随之整体错位.
+  const hasExpandColumn = Boolean(expandable?.expandedRowRender);
+  const prefixWidth = (isSelectMode ? 32 : 0) + (hasExpandColumn ? 40 : 0);
+
+  // 内容宽度(不含填充列), 用于 fixed 布局下的 scroll.x 计算
+  const contentWidth = useMemo(
+    () =>
+      assembledColumns.reduce(
+        (sum, column) => sum + (typeof column.width === "number" ? column.width : DEFAULT_COLUMN_WIDTH),
+        prefixWidth
+      ),
+    [assembledColumns, prefixWidth]
+  );
+
+  const tableColumns = useMemo<ColumnsType<RecordType>>(() => {
+    if (!resizeEnabled) return assembledColumns;
+
+    const fillerWidth = containerWidth - contentWidth;
+    if (fillerWidth <= 1) return assembledColumns;
+
+    const filler: ColumnType<RecordType> = {
+      key: FILLER_COLUMN_KEY,
+      title: "",
+      dataIndex: FILLER_COLUMN_KEY,
+      width: fillerWidth,
+      className: "dtable-filler-cell",
+      render: () => null,
+    };
+    // 填充列必须插在右固定列之前, 否则右固定列不再位于数组末尾
+    const next = [...assembledColumns];
+    const insertAt = next.findIndex((column) => column.fixed === "right");
+    next.splice(insertAt < 0 ? next.length : insertAt, 0, filler);
+    return next;
+  }, [assembledColumns, resizeEnabled, containerWidth, contentWidth]);
 
   // scroll.y: 传入 height 时固定使用该高度, 否则按容器实际高度自动计算;
   // 容器未就绪(高度 0)时退化为 undefined 避免塌陷; bordered 时上下边框各 1px, 减 2 防滚动条
   const scrollHeight = height ?? availableHeight;
-  const scrollConfig = useMemo(
-    () => ({
-      x: "max-content",
-      y: scrollHeight > 0 ? (bordered ? scrollHeight - 2 : scrollHeight) : undefined,
-    }),
-    [scrollHeight, bordered]
-  );
+  const scrollConfig = useMemo(() => {
+    const y = scrollHeight > 0 ? (bordered ? scrollHeight - 2 : scrollHeight) : undefined;
+    // 关闭拖动时保持原有 auto 布局(x = max-content), 不做破坏性变更
+    if (!resizeEnabled) return { x: "max-content" as const, y };
+    const hasFiller = containerWidth - contentWidth > 1;
+    return { x: hasFiller ? containerWidth : contentWidth, y };
+  }, [resizeEnabled, scrollHeight, bordered, containerWidth, contentWidth]);
 
   // 展开行配置: columnWidth=40 给展开按钮列保留足够空间, 避免 antd 版本升级后按钮被压缩
   const expandableConfig = useMemo(() => {
     if (expandable) return { ...expandable, columnWidth: 40 };
     return { columnWidth: 40 };
   }, [expandable]);
+
+  const mergedComponents = useMemo(() => {
+    if (!resizeEnabled) return components;
+    return {
+      ...components,
+      header: { ...components?.header, cell: ResizableHeaderCell },
+    };
+  }, [components, resizeEnabled]);
+
+  // 行点击勾选: 与调用方自己的 onRow 合并, 不覆盖
+  const rowClickEnabled = Boolean(selectionConfig?.rowClickSelect) && isSelectMode;
+  const ignoreRowClickSelector = selectionConfig?.ignoreRowClickSelector;
+  const mergedOnRow = useCallback(
+    (record: RecordType, index?: number) => {
+      const userProps = onRow?.(record, index) ?? {};
+      if (!rowClickEnabled) return userProps;
+      return {
+        ...userProps,
+        className: userProps.className ? `${userProps.className} dtable-row-selectable` : "dtable-row-selectable",
+        onClick: (event: React.MouseEvent<HTMLElement>) => {
+          userProps.onClick?.(event);
+          if (shouldIgnoreRowClick(event, { extraSelector: ignoreRowClickSelector, rowElement: event.currentTarget })) {
+            return;
+          }
+          toggleRow(record);
+        },
+      };
+    },
+    [onRow, rowClickEnabled, ignoreRowClickSelector, toggleRow]
+  );
+
+  const handleColumnConfigChange = useCallback(
+    (newConfigs: ColumnConfig[]) => {
+      moveColumn(newConfigs);
+    },
+    [moveColumn]
+  );
 
   const footerRender = useCallback(
     () => (
@@ -230,6 +377,7 @@ function DatasetTableInner<RecordType extends Record<keyof RecordType, unknown>>
                     dataColumns={columns}
                     displayColumnKeys={selectionConfig.displayColumnKeys}
                     dataSource={selectedRows}
+                    totalCount={selectedCount}
                     onChange={handleSelectedRowsChange}
                   />
                 </Space.Compact>
@@ -253,6 +401,7 @@ function DatasetTableInner<RecordType extends Record<keyof RecordType, unknown>>
           columnConfigs={columnConfigs}
           onColumnConfigChange={handleColumnConfigChange}
           onResetColumnConfig={handleResetColumnConfig}
+          columnSettingConfig={columnSettingConfig}
         />
       </Flex>
     ),
@@ -261,6 +410,7 @@ function DatasetTableInner<RecordType extends Record<keyof RecordType, unknown>>
       handleOpenSelectMode,
       handleCloseSelectMode,
       selectedRows,
+      selectedCount,
       rowKey,
       columnConfigs,
       selectionConfig,
@@ -270,6 +420,7 @@ function DatasetTableInner<RecordType extends Record<keyof RecordType, unknown>>
       handleColumnConfigChange,
       handleResetColumnConfig,
       handleSelectedRowsChange,
+      columnSettingConfig,
     ]
   );
 
@@ -301,7 +452,7 @@ function DatasetTableInner<RecordType extends Record<keyof RecordType, unknown>>
 
   return (
     <ConfigProvider theme={paginationTheme}>
-      <div ref={tableContainerRef} style={{ width: "100%", height: "100%", minHeight: 0 }}>
+      <div ref={tableContainerRef} style={{ width: "100%", height: "100%", minHeight: 0, position: "relative" }}>
         <Table<RecordType>
           {...restProps}
           size={size}
@@ -313,8 +464,11 @@ function DatasetTableInner<RecordType extends Record<keyof RecordType, unknown>>
           rowSelection={rowSelection}
           pagination={false}
           scroll={scrollConfig}
+          tableLayout={resizeEnabled ? "fixed" : undefined}
+          components={mergedComponents}
           expandable={expandableConfig}
           footer={footerRender}
+          onRow={mergedOnRow}
           onChange={handleTableChange}
         />
       </div>

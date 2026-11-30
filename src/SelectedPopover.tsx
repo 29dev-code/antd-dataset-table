@@ -9,6 +9,8 @@ interface SelectedPopoverProps<RecordType> {
   dataColumns: ColumnItem<RecordType>[];
   displayColumnKeys: string[];
   dataSource: RecordType[];
+  /** 已选 key 总数; 跨页未加载的记录无法还原成行, 计数以它为准 */
+  totalCount?: number;
   onChange?: (items: RecordType[]) => void;
 }
 
@@ -18,8 +20,11 @@ function SelectedPopoverInner<RecordType extends Record<string, unknown>>({
   dataColumns,
   displayColumnKeys,
   dataSource,
+  totalCount,
   onChange,
 }: SelectedPopoverProps<RecordType>) {
+  const selectedCount = totalCount ?? dataSource.length;
+  const unresolvedCount = Math.max(0, selectedCount - dataSource.length);
   // 用 ref 避免 tableColumns 的 useMemo 因 dataSource/onChange 变化而重建
   // handleRemoveItem 通过 ref 读取最新值, 闭包中 dataSource/onChange 始终是旧的也没关系
   const dataSourceRef = useRef(dataSource);
@@ -83,6 +88,11 @@ function SelectedPopoverInner<RecordType extends Record<string, unknown>>({
               style={{ width: "100%" }}
             />
           </Flex>
+          {unresolvedCount > 0 && (
+            <div style={{ fontSize: 12, opacity: 0.55 }}>
+              另有 {unresolvedCount} 项来自其他页或尚未加载的数据, 不在下方列表中
+            </div>
+          )}
           <Button type="primary" danger block onClick={handleRemoveAll}>
             全部移除
           </Button>
@@ -91,7 +101,7 @@ function SelectedPopoverInner<RecordType extends Record<string, unknown>>({
       trigger="click"
     >
       <Button type="default" style={{ width: 160 }}>
-        已选择 {dataSource.length} 项
+        已选择 {selectedCount} 项
       </Button>
     </Popover>
   );

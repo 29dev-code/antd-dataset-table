@@ -88,3 +88,56 @@ export function useTableHeight(containerRef: React.RefObject<HTMLDivElement | nu
 
   return availableHeight;
 }
+
+/**
+ * 测量表格可用的横向宽度(用于 fixed 布局下计算 scroll.x 与填充列).
+ * 取滚动容器(ant-table-content / ant-table-body)的 clientWidth, 这样纵向滚动条占掉的宽度
+ * 已被排除, 不会因为多出十几像素而凭空出现横向滚动条.
+ *
+ * refreshKey 变化时重新查找滚动容器: antd 在是否固定表头之间切换时, 滚动节点会在
+ * .ant-table-content 与 .ant-table-body 之间替换.
+ */
+export function useTableWidth(containerRef: React.RefObject<HTMLDivElement | null>, refreshKey?: unknown): number {
+  const [width, setWidth] = useState(0);
+  const rafRef = useRef(0);
+
+  useIsomorphicLayoutEffect(() => {
+    if (typeof window === "undefined") return;
+    const container = containerRef.current;
+    if (!container) return;
+
+    const measure = () => {
+      if (rafRef.current) return;
+      rafRef.current = requestAnimationFrame(() => {
+        rafRef.current = 0;
+        const scroller = container.querySelector<HTMLElement>(".ant-table-content, .ant-table-body");
+        const next = scroller ? scroller.clientWidth : container.clientWidth;
+        setWidth((previous) => (Math.abs(previous - next) > 0.5 ? next : previous));
+      });
+    };
+
+    // 首帧同步测量, 避免先渲染一版窄表格再抖动
+    const scroller = container.querySelector<HTMLElement>(".ant-table-content, .ant-table-body");
+    setWidth(scroller ? scroller.clientWidth : container.clientWidth);
+
+    window.addEventListener("resize", measure);
+    let resizeObserver: ResizeObserver | null = null;
+    if ("ResizeObserver" in window) {
+      resizeObserver = new ResizeObserver(measure);
+      resizeObserver.observe(container);
+      // 纵向滚动条出现/消失只改变滚动容器的内容宽, 容器本身尺寸不变
+      if (scroller) resizeObserver.observe(scroller);
+    }
+
+    return () => {
+      if (rafRef.current) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = 0;
+      }
+      window.removeEventListener("resize", measure);
+      resizeObserver?.disconnect();
+    };
+  }, [containerRef, refreshKey]);
+
+  return width;
+}

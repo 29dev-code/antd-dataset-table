@@ -1,6 +1,6 @@
 <p align="center">
   <h1 align="center">antd-dataset-table</h1>
-  <p align="center">基于 Ant Design 的功能增强表格组件，内置批量选择、列配置、自适应高度等能力。</p>
+  <p align="center">基于 Ant Design 的功能增强表格组件，内置批量选择、列配置、列宽拖动、列固定、自适应高度等能力。</p>
 </p>
 
 <p align="center">
@@ -32,6 +32,8 @@ npm install antd-dataset-table
 | react-dom         | >=18.2.0 |
 | antd              | >=6.0.0  |
 | @ant-design/icons | >=5.0.0  |
+
+> 列设置面板的拖拽依赖 `@dnd-kit`，已作为本包的普通依赖内置，无需额外安装。
 
 ## 使用示例
 
@@ -83,14 +85,24 @@ function App() {
   dataSource={users}
   loading={false}
   size="middle"
+  resizable={{ minWidth: 80, maxWidth: 600 }}
+  columnSettingConfig={{
+    zoneLabels: { left: "左固定", normal: "不固定", right: "右固定" },
+  }}
   expandable={{
     expandedRowRender: (record) => <div>{record.name} 的详情</div>,
   }}
   rowActionRender={(record) => <a>查看</a>}
   selectionConfig={{
     displayColumnKeys: ["id", "name"],
+    selectedRowKeys,
+    rowClickSelect: true,
     batchActionRender: (records) => <button>批量删除</button>,
-    onChange: (records) => setSelectedItems(records),
+    // keys 是唯一真相(含跨页未加载的记录), records 只用于批量操作
+    onChange: (records, keys) => {
+      setSelectedRowKeys(keys);
+      setSelectedItems(records);
+    },
   }}
   paginationConfig={{
     page: 1,
@@ -104,9 +116,29 @@ function App() {
 />
 ```
 
+## 列宽拖动与列固定
+
+两者都由列设置面板 / 表头操作驱动，状态统一存在 `ColumnConfig`（顺序 + 显隐 + 宽度 + 固定）里，并持久化到 localStorage（key 为 `table-column-${name}`，schema v2，旧版本裸数组配置会自动迁移）。
+
+**列宽拖动**（`resizable`）
+
+- 拖表头右边界调整宽度，拖动过程只改 DOM（不触发 React 渲染），松手才提交一次状态，100 行表格也不掉帧。
+- 双击拖动条复位该列宽度；拖动中按 `Esc` 取消。
+- 宽度受 `minWidth` / `maxWidth` 约束，未声明宽度的列按 120px 兜底（`fixed` 布局下宽度必须确定）。
+- 开启后表格为 `tableLayout: "fixed"`，且 `scroll.x` 按"列宽总和 vs 容器宽度"精确计算；列宽总和不足时自动补一个不可见的填充列，保证列的实际渲染宽度与配置完全一致（否则固定列的 sticky 偏移会错位）。
+
+**列固定**（面板内拖拽）
+
+- 面板分三个区域：左固定 / 不固定 / 右固定（区域名可通过 `columnSettingConfig.zoneLabels` 自定义）。
+- 把列从一个区域拖到另一个区域即改变其固定状态，区域内拖动改变顺序。
+- 渲染顺序恒为 `[选择列][展开列][序号][左固定...][不固定...][右固定...][操作列]`，满足 antd 对固定列必须连续的要求。
+- 固定列的阴影与层级完全交给 antd（`-fix-start-shadow-show` / `-fix-end-shadow-show` + `--z-offset`），组件未额外覆盖，不支持自定义阴影样式。
+
+**兼容性说明**：未开启 `resizable` 时，`scroll.x` 仍为 `max-content`、布局仍为 `auto`，行为与 1.0.x 完全一致。
+
 ## API
 
-`DatasetTableProps` 继承 `TableProps`（排除了 `rowKey`、`columns`、`rowSelection`、`pagination`、`sticky`、`showSorterTooltip`、`scroll`），因此 antd Table 的标准属性（`loading`、`size`、`bordered`、`expandable`、`locale` 等）可直接使用。`scroll` 由组件根据容器高度自动计算，`showSorterTooltip` 内部固定为 `false`。
+`DatasetTableProps` 继承 `TableProps`（排除了 `rowKey`、`columns`、`rowSelection`、`pagination`、`sticky`、`showSorterTooltip`、`scroll`、`tableLayout`），因此 antd Table 的标准属性（`loading`、`size`、`bordered`、`expandable`、`locale` 等）可直接使用。`scroll` 与 `tableLayout` 由组件根据容器尺寸和列宽自动计算，`showSorterTooltip` 内部固定为 `false`。
 
 > 性能提示: `columns`、`dataSource`、`selectionConfig` 等引用类型建议用 `useMemo` 保持引用稳定, 避免父组件每次渲染都触发列配置与选中状态重建。
 
@@ -124,6 +156,24 @@ function App() {
 | `extraActionRender` | `() => ReactNode`                   | —      | 底部左侧额外操作渲染，位于多选按钮区域                                                          |
 | `onSortChange`      | `(sortKey?: string) => void`        | —      | 排序变更回调，`sortKey` 格式为 `"field"`（升序）或 `"-field"`（降序），`undefined` 表示取消排序 |
 | `height`            | `number`                            | —      | 固定表格滚动区高度（`scroll.y`），不传时按容器实际高度自动计算                                  |
+| `resizable`         | `boolean \| ResizeConfig`           | `false` | 开启列宽拖动（拖表头右边界，双击复位）。开启后表格切换为 `tableLayout: "fixed"`                |
+| `columnSettingConfig` | `ColumnSettingConfig`             | —      | 列设置面板配置（区域名称、是否允许固定）                                                        |
+
+### ResizeConfig
+
+| 属性                | 类型                                        | 默认值 | 说明                                     |
+| ------------------- | ------------------------------------------- | ------ | ---------------------------------------- |
+| `minWidth`          | `number`                                    | `80`   | 全局最小列宽                             |
+| `maxWidth`          | `number`                                    | `800`  | 全局最大列宽                             |
+| `getColumnMinWidth` | `(key: string) => number \| undefined`      | —      | 按列覆盖最小宽度                         |
+| `onResizeEnd`       | `(widths: Record<string, number>) => void`  | —      | 列宽提交回调（拖动结束 / 双击复位 / 重置） |
+
+### ColumnSettingConfig
+
+| 属性         | 类型                                                          | 默认值 | 说明                                      |
+| ------------ | ------------------------------------------------------------- | ------ | ----------------------------------------- |
+| `zoneLabels` | `{ left?: string; normal?: string; right?: string }`          | —      | 三个固定区域的自定义名称                  |
+| `allowFixed` | `boolean`                                                     | `true` | 关闭后面板退化为单列排序列表，不能调固定 |
 
 ### ColumnItem
 
@@ -148,8 +198,10 @@ function App() {
 | `displayColumnKeys` | `string[]`                             | —       | 已选面板中展示的列 key（必填）                                                  |
 | `selectedRowKeys`   | `React.Key[]`                          | —       | 选中行 key 列表（必填）, 始终受控: 由外部传入, 勾选变化通过 `onChange` 回调更新 |
 | `batchActionRender` | `(records: RecordType[]) => ReactNode` | —       | 批量操作按钮渲染                                                                |
-| `onChange`          | `(records: RecordType[]) => void`      | —       | 选中项变更回调                                                                  |
+| `onChange`          | `(records: RecordType[], keys: React.Key[]) => void` | —       | 选中项变更回调, `keys` 为唯一真相                         |
 | `forcedSelectMode`  | `boolean`                              | `false` | 是否强制开启多选模式, 为 true 时多选不可关闭                                    |
+| `rowClickSelect`    | `boolean`                              | `false` | 点击整行切换勾选(行内按钮/链接/复选框/展开图标不触发)                            |
+| `ignoreRowClickSelector` | `string`                          | —       | 追加到默认忽略列表的 CSS 选择器, 命中元素点击不勾选                              |
 
 ### PaginationConfig
 
@@ -169,7 +221,10 @@ function App() {
 | `DatasetTableProps` | 表格 Props 类型                      |
 | `ColumnItem`        | 列配置类型                           |
 | `ColumnConfig`      | 列配置状态类型（ColumnSetting 使用） |
+| `ColumnFixedType`   | 列固定状态类型（`"left" \| "right"`） |
 | `SelectionConfig`   | 多选配置类型                         |
+| `ResizeConfig`      | 列宽拖动配置类型                     |
+| `ColumnSettingConfig` | 列设置面板配置类型                 |
 | `PaginationConfig`  | 分页配置类型                         |
 
 ## 本地开发

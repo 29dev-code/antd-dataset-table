@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 项目概述
 
-`antd-dataset-table` 是基于 Ant Design v6 的功能增强表格组件库（npm 包，MIT）。核心能力: 批量选择、列配置（拖拽排序 + 显隐）、自适应高度、分页、排序回调。peerDependencies: `antd>=6.0.0`、`@ant-design/icons>=5.0.0`、`antd-draggable-table>=1.0.7`、`react>=18.2.0`。源码注释使用中文, 标点一律用半角。
+`antd-dataset-table` 是基于 Ant Design v6 的功能增强表格组件库（npm 包，MIT）。核心能力: 批量选择（含点整行勾选）、列配置（拖拽排序 + 显隐 + 三区固定 + 列宽拖动）、自适应高度、分页、排序回调。peerDependencies: `antd>=6.0.0`、`@ant-design/icons>=5.0.0`、`react>=18.2.0`; 依赖 `@dnd-kit/core|sortable|utilities`（列设置面板拖拽, 普通依赖非 peer）。源码注释使用中文, 标点一律用半角。
 
 ## 常用命令
 
@@ -26,25 +26,35 @@ npm run typecheck    # tsc --noEmit
 
 ### 库本体 (src/)
 
-- `index.ts` — 唯一入口, 导出 `DatasetTable` 与所有类型 (`ColumnItem`、`ColumnConfig`、`SelectionConfig`、`PaginationConfig`、`createIndexColumn`)。
-- `DatasetTable.tsx` — 主组件。继承 antd `TableProps` 但排除 `rowKey`/`columns`/`rowSelection`/`pagination`/`sticky`/`showSorterTooltip`/`scroll`（由组件内部接管）。
-- `types.ts` — 类型定义与转换函数 (`columnItemToConfig`、`createIndexColumn`)。
-- `useSelection.ts` — 多选逻辑 hook (受控选中状态、跨页 key→record 累积、开关控制)。
-- `useTableHeight.ts` — 自适应高度 hook。
-- `ColumnSetting.tsx` — 列配置弹窗（拖拽排序 + 显隐复选框）。
-- `SelectedPopover.tsx` — 已选列表弹窗（逐行移除 / 全部移除）。
+- `index.ts` — 唯一入口, 导出 `DatasetTable` 与所有类型 (`ColumnItem`、`ColumnConfig`、`ColumnFixedType`、`SelectionConfig`、`ResizeConfig`、`ColumnSettingConfig`、`PaginationConfig`、`createIndexColumn`)。
+- `DatasetTable.tsx` — 主组件。继承 antd `TableProps` 但排除 `rowKey`/`columns`/`rowSelection`/`pagination`/`sticky`/`showSorterTooltip`/`scroll`/`tableLayout`（由组件内部接管）。
+- `useColumnConfig.ts` — 列配置唯一真相: 顺序 / 显隐 / 宽度 / 固定 + localStorage v2 持久化 + columns 变更时的 left-join 校正 + 分区归一化 (`normalizeColumnConfigs`)。
+- `useColumnResize.ts` — 列宽拖动状态机。拖动期只写 `<col>` 的 `style.width`(表头/表体/固定列副本全同步), pointerup 才提交一次; 全局监听必须用捕获阶段。
+- `ResizableHeaderCell.tsx` — 自定义表头单元格, 渲染右侧拖动条, 必须原样透传 `style`(含 `insetInlineStart` 与 `--z-offset`)。
+- `ColumnSetting.tsx` — 列设置面板: 单 `DndContext` + 三个 `SortableContext`, 跨区拖动即改 `fixed`。
+- `useSelection.ts` — 多选逻辑 hook (keys 为真相、record 缓存、统一 commit 通道、行点击切换)。
+- `useTableHeight.ts` — 自适应高度 hook + `useTableWidth`(测量滚动容器可用宽度)。
+- `rowClick.ts` — 行点击勾选的忽略规则(交互元素 / 双击 / 文本选区)。
+- `style.ts` — 幂等注入的静态样式(悬停态、拖动指示线、面板 hover), 颜色基于 `currentColor`。
+- `SelectedPopover.tsx` — 已选列表弹窗（逐行移除 / 全部移除）, 计数取 keys 长度。
 
 ### 核心数据流
 
-**列的三层管线**: `dataColumns`（用户传入的 `ColumnItem[]`, 其中 `render` 被适配为 `{record, index}` 签名）→ `columnConfigs`（`{key, title, visible}` 数组, 顺序 + 显隐, 持久化到 localStorage, key 为 `` `table-column-${name}` ``）→ `tableColumns`（按 config 过滤排序后, 首尾拼上 序号列 + 操作列）。
+**列的四层管线**: `dataColumns`（用户传入的 `ColumnItem[]`, 其中 `render` 被适配为 `{record, index}` 签名）→ `columnConfigs`（`{key, title, visible, width?, fixed?}` 数组, 顺序 + 显隐 + 宽度 + 固定, 持久化到 localStorage, key 为 `` `table-column-${name}` ``）→ `builtColumns`（按 config 顺序注入 `width` / `fixed` / `onHeaderCell` 拖动条）→ `tableColumns`（拼上 序号列 + 填充列 + 操作列）。
 
-**多选完全受控**: `selectionConfig.selectedRowKeys` 由外部传入, 勾选变化通过 `onChange` 通知父组件。内部用 `selectedRecordMap`（key→record 的 Map）累积跨页选中数据（`preserveSelectedRowKeys: true`, 因为 antd 的 onChange 第二参只含当前页记录）, 父组件更新 keys 后组件再从 Map 或 dataSource 恢复记录。整段逻辑收敛在 `useSelection.ts` 中。
+**分区不变量**: 配置数组的物理顺序恒等于渲染顺序, 且已按"左固定 → 不固定 → 右固定"稳定分区（antd 要求固定列连续）。三区面板只是这个数组的视图, 跨区拖动只改 `fixed` 再重新归一化。
+
+**多选完全受控**: `selectionConfig.selectedRowKeys` 是唯一真相, 勾选变化通过 `onChange(records, keys)` 通知父组件。内部 `recordMapRef`（key→record）只是缓存, 用于把 keys 还原成记录给批量操作/已选弹窗; 所有入口（复选框 / 行点击 / 弹窗移除 / 全选）都走同一个 `commit(nextKeys)`。跨页依赖 `preserveSelectedRowKeys: true`, 任何路径都不能裁剪 keys, 否则半选逻辑会错。
+
+**列宽拖动路径**: `pointerdown` → 实测表头宽度 + 收集容器内所有 `<col>` → 拖动期 rAF 节流直写 `col.style.width`（不触发 React 渲染）→ `pointerup` 提交一次到 `columnConfigs`。
 
 **自适应高度**: `useTableHeight` 首帧同步实测 thead/footer 真实高度（避免闪烁）, 之后 resize 事件 + ResizeObserver 触发的计算用 requestAnimationFrame 节流; 实测不到时用按 size 的估算值兜底。结果作为 `scroll.y`, 高度为 0 时退化为 `undefined`（避免容器无高度时塌陷）。
 
 ### 演示页 (preview/)
 
-`main.tsx` 是完整的交互式 demo: 左侧配置面板（数据量、size、功能开关、分页）, 右侧实时预览, 所有 Props 都有演示。改库代码后用 `npm run preview` 验证。
+`main.tsx` 是完整的交互式 demo: 左侧配置面板（数据量、size、功能开关、分页）, 右侧实时预览, 所有 Props 都有演示。`wideColumns` 开关会追加 12 列用于验证横向滚动 + 列固定 + 拖动; `zoneLabels` 演示自定义区域名。改库代码后用 `npm run preview` 验证。
+
+验证脚本思路(未入库): 用 Chrome headless + CDP 派发真实鼠标事件, 断言 `col` 宽度累加 == 滚动容器 `clientWidth`、每列 `th` 宽度 == 配置宽度、跨页勾选计数、跨区拖动后 `fixed` 变化、刷新后配置恢复。
 
 ## 关键设计决策（改动时务必保持）
 
@@ -55,6 +65,12 @@ npm run typecheck    # tsc --noEmit
 - **Footer 拆分**: 右侧（分页 + 列设置）抽成 `FooterRight` memo 组件, 选中项变化时不重渲染 footer 左侧区域。
 - **antd 的 `render` 签名差异**: `ColumnItem.render` 接收 `{record, index}`, 与 antd 的 `(value, record, index)` 不同, 适配层只应在 columns 变化时重建。
 - `ConfigProvider` theme 对象用 `useMemo` 缓存引用, 避免每次 render 新建导致 antd 重算。
+- **`resizable` 是布局开关**: 开启后 `tableLayout: "fixed"` + `scroll.x` 为数值(内容宽或容器宽), 关闭时保持 `max-content` + `auto`, 与 1.0.x 行为一致。不要无条件改 `scroll.x`。
+- **宽度必须精确对上**: rc-table 的 sticky 偏移由各列 `width` 累加得出, 一旦表格实际宽度不等于累加值, 浏览器会摊薄/摊厚列宽, 固定列立刻错位。因此: (a) 开启拖动时每列都要有数值宽度; (b) 计算 `scroll.x` 必须计入 antd 自动插入的选择列(32)与展开列(40, 仅当 `expandable.expandedRowRender` 存在); (c) 内容不足容器宽时补一个填充列(`FILLER_COLUMN_KEY`), 插在右固定列之前。
+- **拖动期 DOM 直写是刻意的**: React 不感知对 `col.style` 的写入, 因此不会在无关重渲染时把它覆盖回去, 提交时再由 props 写正确值。拖动顺带清掉残留的 `min-width`, 否则 React 不回收会导致列收不窄。
+- **全局指针监听必须用 `{ capture: true }`**: 拖动条自身对 `pointerup` 做了 `stopPropagation`(阻断排序), React 合成事件在根节点冒泡阶段执行, 会连带掐掉 window 上的冒泡监听。
+- **固定列的阴影/层级不碰**: antd 用 `-fix-start-shadow-show` / `-fix-end-shadow-show` + `--z-offset` 控制, 自定义 `box-shadow` / `z-index` / `transform` 会直接打架。自定义表头单元格只允许附加拖动条, 不能丢 `style`。
+- **行点击勾选走 `onRow` 合并**, 不覆盖调用方的 `onRow`; 忽略规则集中在 `rowClick.ts`(交互元素 / `detail > 1` / 文本选区 / 业务侧 `preventDefault`)。
 
 ## 代码规范
 

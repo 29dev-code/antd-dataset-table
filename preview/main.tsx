@@ -12,6 +12,7 @@ interface DemoItem {
   address: string;
   email: string;
   status: "active" | "inactive";
+  extra: Record<string, string>;
 }
 
 const DATA_COUNT_OPTIONS = [
@@ -40,6 +41,19 @@ const baseColumns: ColumnItem<DemoItem>[] = [
   { key: "status", title: "状态", dataIndex: "status", width: 80, align: "center" },
 ];
 
+// 扩展列: 用于演示横向滚动 + 列固定 + 拖动列宽
+const EXTRA_COLUMN_COUNT = 12;
+const extraColumns: ColumnItem<DemoItem>[] = Array.from({ length: EXTRA_COLUMN_COUNT }, (_, index) => {
+  const field = `f${index + 1}`;
+  return {
+    key: field,
+    title: `扩展 ${index + 1}`,
+    width: 120,
+    ellipsis: true,
+    render: ({ record }) => record.extra[field],
+  };
+});
+
 const App: React.FC = () => {
   // 数据源
   const [dataCount, setDataCount] = useState(25);
@@ -65,6 +79,16 @@ const App: React.FC = () => {
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   // 是否强制开启多选模式(挂载时生效, 开启后不可关闭)
   const [forcedSelectMode, setForcedSelectMode] = useState(false);
+  // v1.1 新增能力
+  const [resizable, setResizable] = useState(true);
+  const [rowClickSelect, setRowClickSelect] = useState(true);
+  const [wideColumns, setWideColumns] = useState(false);
+  const [customZoneLabels, setCustomZoneLabels] = useState(false);
+
+  const columns = useMemo<ColumnItem<DemoItem>[]>(
+    () => (wideColumns ? [...baseColumns, ...extraColumns] : baseColumns),
+    [wideColumns]
+  );
 
   // 全量数据(按 dataCount 生成), 作为分页的源; 同时用于计算 totalCount
   const fullDataSource = useMemo<DemoItem[]>(() => {
@@ -76,6 +100,9 @@ const App: React.FC = () => {
       address: `地址 ${i + 1}`,
       email: `user${i + 1}@example.com`,
       status: (i % 3 === 0 ? "inactive" : "active") as "active" | "inactive",
+      extra: Object.fromEntries(
+        Array.from({ length: EXTRA_COLUMN_COUNT }, (_, index) => [`f${index + 1}`, `值 ${i + 1}-${index + 1}`])
+      ),
     }));
   }, [dataCount]);
 
@@ -154,6 +181,25 @@ const App: React.FC = () => {
             checked={forcedSelectMode}
             onChange={setForcedSelectMode}
           />
+          <SwitchItem
+            label="rowClickSelect"
+            desc="点整行勾选"
+            checked={rowClickSelect}
+            onChange={setRowClickSelect}
+          />
+          <SwitchItem label="resizable" desc="拖动列宽" checked={resizable} onChange={setResizable} />
+          <SwitchItem
+            label="wideColumns"
+            desc={`+${EXTRA_COLUMN_COUNT} 列, 测横向滚动`}
+            checked={wideColumns}
+            onChange={setWideColumns}
+          />
+          <SwitchItem
+            label="zoneLabels"
+            desc="自定义三个区域名"
+            checked={customZoneLabels}
+            onChange={setCustomZoneLabels}
+          />
           <SwitchItem label="expandable" desc="行展开" checked={showExpandable} onChange={setShowExpandable} />
           <SwitchItem label="rowActionRender" desc="操作列" checked={showRowAction} onChange={setShowRowAction} />
           <SwitchItem label="paginationConfig" desc="分页" checked={showPagination} onChange={setShowPagination} />
@@ -195,11 +241,19 @@ const App: React.FC = () => {
             name="demo-table"
             rowKey="id"
             size={tableSize}
-            columns={baseColumns}
+            columns={columns}
             dataSource={pagedDataSource}
             bordered={bordered}
             loading={loading}
             height={tableHeight === "auto" ? undefined : Number(tableHeight)}
+            resizable={resizable}
+            columnSettingConfig={
+              customZoneLabels
+                ? {
+                    zoneLabels: { left: "冻结在左", normal: "自由滚动", right: "冻结在右" },
+                  }
+                : undefined
+            }
             expandable={
               showExpandable
                 ? {
@@ -217,14 +271,17 @@ const App: React.FC = () => {
                     displayColumnKeys: ["name", "age", "status"],
                     selectedRowKeys,
                     forcedSelectMode,
+                    rowClickSelect,
                     batchActionRender: (records) => (
                       <Button type="primary" onClick={() => message.info(`批量操作 ${records.length} 条`)}>
                         批量操作
                       </Button>
                     ),
-                    onChange: (records) => {
-                      setSelectedRowKeys(records.map((record) => record.id));
-                      setSelectedCount(records.length);
+                    onChange: (records, keys) => {
+                      // keys 是唯一真相(含跨页未加载的记录), records 只用于批量操作
+                      setSelectedRowKeys(keys);
+                      setSelectedCount(keys.length);
+                      void records;
                     },
                   }
                 : undefined

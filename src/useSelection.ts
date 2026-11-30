@@ -8,9 +8,19 @@ interface UseSelectionOptions<RecordType> {
   rowKey: keyof RecordType;
 }
 
+const EMPTY_KEYS: React.Key[] = [];
+
+/** keys → 稳定签名, 用作 memo 依赖, 避免父组件每次新建数组导致的无效重算 */
+function toKeySignature(keys: React.Key[]): string {
+  return keys.join("\u0001");
+}
+
 /**
- * 多选逻辑: 完全受控的选中状态 + 跨页累积的 key→record 映射.
- * 外部通过 selectionConfig.selectedRowKeys 传入选中项, 勾选变化经 onChange 通知父组件.
+ * 多选逻辑.
+ *
+ * 契约: selectedRowKeys 是唯一真相(含跨页未加载的记录), 内部 Map 只是 record 缓存,
+ * 用于把 keys 还原成记录给 batchActionRender / 已选弹窗用. 所有入口(复选框 / 行点击 /
+ * 弹窗移除 / 全选)都走同一个 commit 通道, 不存在第二份状态.
  */
 export function useSelection<RecordType extends Record<keyof RecordType, unknown>>(options: UseSelectionOptions<RecordType>) {
   const { selectionConfig, dataSource, rowKey } = options;
@@ -18,86 +28,94 @@ export function useSelection<RecordType extends Record<keyof RecordType, unknown
   // forcedSelectMode 为 true 时强制开启多选, 挂载后不可关闭
   const [isSelectMode, setIsSelectMode] = useState(selectionConfig?.forcedSelectMode ?? false);
 
-  // antd 的 rowSelection.onChange 第二参(selectedRows)在分页时只包含当前页的记录.
-  // 用 Map 累积所有跨页选中的 key→record 映射, 避免翻页后丢失已选数据.
-  const [selectedRecordMap, setSelectedRecordMap] = useState<Map<React.Key, RecordType>>(new Map());
+  const selectedKeys = selectionConfig?.selectedRowKeys ?? EMPTY_KEYS;
+  const keySignature = toKeySignature(selectedKeys);
 
-  const selectedRows = useMemo(
-    () =>
-      (selectionConfig?.selectedRowKeys ?? [])
-        .map((key) => selectedRecordMap.get(key))
-        .filter((item): item is RecordType => item != null),
-    [selectionConfig, selectedRecordMap]
+  const keysRef = useRef<React.Key[]>(selectedKeys);
+  keysRef.current = selectedKeys;
+  const configRef = useRef(selectionConfig);
+  configRef.current = selectionConfig;
+
+  // key → record 缓存, 放 ref 避免每次勾选都换 rowSelection 对象身份(会触发整表重渲染)
+  const recordMapRef = useRef<Map<React.Key, RecordType>>(new Map());
+
+  // 当前页数据索引: 用于把外部传入但缓存里没有的 key 解析成记录
+  const dataSourceIndex = useMemo(() => {
+    const map = new Map<React.Key, RecordType>();
+    for (const record of dataSource ?? []) {
+      map.set(record[rowKey] as React.Key, record);
+    }
+    return map;
+  }, [dataSource, rowKey]);
+  const dataSourceIndexRef = useRef(dataSourceIndex);
+  dataSourceIndexRef.current = dataSourceIndex;
+
+  // 外部 keys 变化(含跨页回填)时清理缓存: 丢弃已取消的 key, 补齐能从当前页解析到的记录
+  useEffect(() => {
+    const next = new Map<React.Key, RecordType>();
+    for (const key of keysRef.current) {
+      const record = recordMapRef.current.get(key) ?? dataSourceIndexRef.current.get(key);
+      if (record) next.set(key, record);
+    }
+    recordMapRef.current = next;
+  }, [keySignature, dataSourceIndex]);
+
+  const commit = useCallback((nextKeys: React.Key[]) => {
+    const nextMap = new Map<React.Key, RecordType>();
+    for (const key of nextKeys) {
+      const record = recordMapRef.current.get(key) ?? dataSourceIndexRef.current.get(key);
+      // 解析不到记录的 key 仍然保留在 keys 里(它是真相), 只是拿不到 record
+      if (record) nextMap.set(key, record);
+    }
+    recordMapRef.current = nextMap;
+    configRef.current?.onChange?.(Array.from(nextMap.values()), nextKeys);
+  }, []);
+
+  /** 行点击 / 复选框共用: 按 key 切换勾选 */
+  const toggleRow = useCallback(
+    (record: RecordType) => {
+      const key = record[rowKey] as React.Key;
+      const nextSet = new Set(keysRef.current);
+      if (nextSet.has(key)) nextSet.delete(key);
+      else nextSet.add(key);
+      commit(Array.from(nextSet));
+    },
+    [commit, rowKey]
   );
 
   const rowSelection: TableRowSelection<RecordType> | undefined = useMemo(() => {
     // selectionConfig 被移除时(如外部条件渲染)同时退出多选, 避免复选框列残留
     if (!isSelectMode || !selectionConfig) return undefined;
     return {
-      selectedRowKeys: selectionConfig?.selectedRowKeys ?? [],
+      selectedRowKeys: keysRef.current,
+      // antd 的 onChange 第二参只含当前页记录, 保留 key 才不会翻页丢选中
       preserveSelectedRowKeys: true,
       columnWidth: 32,
-      onChange: (newKeys: React.Key[], newItems: RecordType[]) => {
-        const nextMap = new Map(selectedRecordMap);
-        const newKeySet = new Set(newKeys);
-        const previousKeySet = new Set(selectionConfig?.selectedRowKeys ?? []);
-        // 移除取消选中的 key
-        for (const key of selectionConfig?.selectedRowKeys ?? []) {
-          if (!newKeySet.has(key)) {
-            nextMap.delete(key);
-          }
-        }
-        // 添加新选中的记录
-        for (const item of newItems) {
-          const itemKey = item[rowKey] as React.Key;
-          if (!previousKeySet.has(itemKey)) {
-            nextMap.set(itemKey, item);
-          }
-        }
-        setSelectedRecordMap(nextMap);
-        selectionConfig?.onChange?.(Array.from(nextMap.values()));
-      },
+      // 多列横向滚动时复选框列不应被推出视野
+      fixed: true,
+      onChange: (newKeys: React.Key[]) => commit(newKeys),
     };
-  }, [isSelectMode, selectionConfig, selectedRecordMap, rowKey]);
+    // keySignature 变化时 selectedRowKeys 才有实质变化, 用它代替数组身份做依赖
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isSelectMode, selectionConfig, keySignature, commit]);
 
-  // 外部 selectedRowKeys 变化时同步 selectedRecordMap
-  // 用于支持父组件直接修改选中项(如 inline edit 自动勾选)的场景
-  const prevControlledKeysRef = useRef<React.Key[]>([]);
-  useEffect(() => {
-    if (!selectionConfig || !dataSource) return;
-    const externalKeys = selectionConfig.selectedRowKeys ?? [];
-    const prevKeys = prevControlledKeysRef.current;
-    // 相同 keys 跳过, 避免 rowSelection.onChange 触发的重渲染再次执行
-    if (prevKeys.length === externalKeys.length && prevKeys.every((k, i) => k === externalKeys[i])) {
-      return;
+  /** 可解析到的记录; 跨页未加载的记录还原不了, 数量以 selectedCount 为准 */
+  const selectedRows = useMemo(() => {
+    const rows: RecordType[] = [];
+    for (const key of keysRef.current) {
+      const record = recordMapRef.current.get(key) ?? dataSourceIndex.get(key);
+      if (record) rows.push(record);
     }
-    prevControlledKeysRef.current = [...externalKeys];
-    setSelectedRecordMap((prev) => {
-      const next = new Map<React.Key, RecordType>();
-      for (const key of externalKeys) {
-        const existing = prev.get(key);
-        if (existing) {
-          next.set(key, existing);
-        } else if (dataSource) {
-          const record = dataSource.find((item) => item[rowKey] === key);
-          if (record) next.set(key, record);
-        }
-      }
-      return next;
-    });
-  }, [selectionConfig, dataSource, rowKey]);
+    return rows;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [keySignature, dataSourceIndex]);
 
   const handleSelectedRowsChange = useCallback(
-    (newItems: RecordType[]) => {
-      // 从 SelectedPopover 来的变更包含完整的记录列表, 重建 Map
-      const nextMap = new Map<React.Key, RecordType>();
-      newItems.forEach((item) => {
-        nextMap.set(item[rowKey] as React.Key, item);
-      });
-      setSelectedRecordMap(nextMap);
-      selectionConfig?.onChange?.(Array.from(nextMap.values()));
+    (nextRecords: RecordType[]) => {
+      // 已选弹窗移除单条 / 全部移除: 以传入的记录列表为准重建
+      commit(nextRecords.map((record) => record[rowKey] as React.Key));
     },
-    [rowKey, selectionConfig]
+    [commit, rowKey]
   );
 
   const handleOpenSelectMode = useCallback(() => {
@@ -106,15 +124,17 @@ export function useSelection<RecordType extends Record<keyof RecordType, unknown
 
   const handleCloseSelectMode = useCallback(() => {
     setIsSelectMode(false);
-    setSelectedRecordMap(new Map());
-    selectionConfig?.onChange?.([]);
-  }, [selectionConfig]);
+    recordMapRef.current = new Map();
+    configRef.current?.onChange?.([], []);
+  }, []);
 
   return {
     isSelectMode,
     handleOpenSelectMode,
     handleCloseSelectMode,
     selectedRows,
+    selectedCount: selectedKeys.length,
+    toggleRow,
     handleSelectedRowsChange,
     rowSelection,
   };
