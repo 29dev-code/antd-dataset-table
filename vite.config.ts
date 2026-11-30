@@ -21,7 +21,8 @@ export default defineConfig({
       fileName: (format) => `index.${format === "es" ? "mjs" : "cjs"}`,
     },
     rollupOptions: {
-      external: ["antd", "@ant-design/icons", "antd-draggable-table"],
+      // @dnd-kit 是普通依赖: 外部化避免与使用方的副本重复打包
+      external: ["antd", "@ant-design/icons", "@dnd-kit/core", "@dnd-kit/sortable", "@dnd-kit/utilities"],
       output: {
         globals: {
           react: "React",
