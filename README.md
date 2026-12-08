@@ -233,6 +233,16 @@ function App() {
 | `createIndexColumn` | 生成序号列的工厂函数(已选弹窗等处复用) |
 | `PaginationConfig`  | 分页配置类型                         |
 
+## 更新日志
+
+### 1.2.0
+
+- 新增 `fillHeight`：自动高度下表格铺满容器、页脚贴底，显式 `height` 时不生效。
+- 修复空态占位行底边横线。
+- `style.ts` 移除 antd 内部类名依赖。
+
+完整记录见 [CHANGELOG.md](./CHANGELOG.md)。
+
 ## 本地开发
 
 ```bash

@@ -1,7 +1,7 @@
 {
   "name": "antd-dataset-table",
   "type": "module",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "A feature-rich data table component for Ant Design, with resizable/fixed columns, batch selection and column configuration",
   "main": "./dist/index.cjs",
   "module": "./dist/index.mjs",
@@ -17,6 +17,7 @@
   "files": [
     "dist",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "scripts": {

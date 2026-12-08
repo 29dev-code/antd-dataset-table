@@ -233,6 +233,16 @@ With `forcedSelectMode: true` selection can never be closed, so the layout is st
 | `createIndexColumn` | Factory for the index column (reused by the selected-rows popover)         |
 | `PaginationConfig`  | Pagination config type                           |
 
+## Changelog
+
+### 1.2.0
+
+- Added `fillHeight`: fills the container and pins the footer in auto-height mode; ignored when `height` is set.
+- Fixed the empty-state placeholder border line.
+- Removed antd internal class dependencies from `style.ts`.
+
+See [CHANGELOG.md](./CHANGELOG.md) for details.
+
 ## Development
 
 ```bash
