@@ -11,6 +11,8 @@ const CSS = `
 .dtable-resize-guide{position:absolute;top:0;height:100%;left:0;width:2px;margin-left:-1px;background:#1677ff;opacity:.85;pointer-events:none;z-index:60;will-change:transform}
 .dtable-filler-cell{padding:0!important}
 .dtable-row-selectable{cursor:pointer}
+/* 空态占位行不画底边, 避免定高后表格中间悬着一条横线 */
+.dts-root[data-empty="true"] tbody > tr:last-child > td{border-bottom:0}
 .dts-index-cell{display:inline-grid;place-items:center;line-height:1}
 .dts-index-cell>*{grid-area:1/1}
 .dts-checkbox{margin:0}

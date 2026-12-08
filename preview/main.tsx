@@ -24,6 +24,8 @@ const DATA_COUNT_OPTIONS = [
   { value: 100, label: "100" },
 ];
 
+const PAGE_SIZE_OPTIONS = [10, 15, 20, 30, 50, 100];
+
 // height 演示选项: "auto" 表示不传, 按容器自动计算
 const HEIGHT_OPTIONS = [
   { value: "auto", label: "自动" },
@@ -203,6 +205,21 @@ const App: React.FC = () => {
           <SwitchItem label="expandable" desc="行展开" checked={showExpandable} onChange={setShowExpandable} />
           <SwitchItem label="rowActionRender" desc="操作列" checked={showRowAction} onChange={setShowRowAction} />
           <SwitchItem label="paginationConfig" desc="分页" checked={showPagination} onChange={setShowPagination} />
+          {showPagination && (
+            <Row>
+              <Label>pageSize</Label>
+              <Select
+                size="small"
+                value={pageSize}
+                onChange={(value) => {
+                  setPageSize(value);
+                  setPage(1);
+                }}
+                style={{ width: 100 }}
+                options={PAGE_SIZE_OPTIONS.map((value) => ({ value, label: `${value} 条/页` }))}
+              />
+            </Row>
+          )}
           <SwitchItem label="extraActionRender" desc="额外按钮" checked={showExtraAction} onChange={setShowExtraAction} />
         </Section>
 

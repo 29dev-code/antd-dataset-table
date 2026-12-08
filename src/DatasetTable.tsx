@@ -85,6 +85,7 @@ function DatasetTableInner<RecordType extends Record<keyof RecordType, unknown>>
 
   const resizeEnabled = Boolean(resizable);
   const resizeOptions = typeof resizable === "object" ? resizable : undefined;
+  const isEmpty = !dataSource?.length;
 
   // 悬停/拖动态样式只注入一次
   useLayoutEffect(() => {
@@ -367,7 +368,12 @@ function DatasetTableInner<RecordType extends Record<keyof RecordType, unknown>>
 
   return (
     <ConfigProvider theme={paginationTheme}>
-      <div ref={tableContainerRef} style={{ width: "100%", height: "100%", minHeight: 0, position: "relative" }}>
+      <div
+        ref={tableContainerRef}
+        className="dts-root"
+        data-empty={isEmpty ? "true" : undefined}
+        style={{ width: "100%", height: "100%", minHeight: 0, position: "relative" }}
+      >
         <Table<RecordType>
           {...restProps}
           styles={mergedStyles}
