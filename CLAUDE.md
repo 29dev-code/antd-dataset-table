@@ -50,7 +50,7 @@ npm run typecheck    # tsc --noEmit
 
 **列宽拖动路径**: `pointerdown` → 实测表头宽度 + 收集容器内所有 `<col>` → 拖动期 rAF 节流直写 `col.style.width`（不触发 React 渲染）→ `pointerup` 提交一次到 `columnConfigs`。
 
-**自适应高度**: `useTableHeight` 首帧同步实测 thead/footer 真实高度（避免闪烁）, 之后 resize 事件 + ResizeObserver 触发的计算用 requestAnimationFrame 节流; 实测不到时用按 size 的估算值兜底。结果作为 `scroll.y`, 高度为 0 时退化为 `undefined`（避免容器无高度时塌陷）。
+**自适应高度**: `useTableHeight` 首帧同步实测 thead/footer 真实高度（避免闪烁）, 之后 resize 事件 + ResizeObserver 触发的计算用 requestAnimationFrame 节流; 实测不到时用按 size 的估算值兜底。结果作为 `scroll.y`, 高度为 0 时退化为 `undefined`（避免容器无高度时塌陷）。同时返回 `sectionHeight`(表头 + 表体), 自动模式下通过 antd 公开的 `styles.section.minHeight` 把页脚顶到容器底部(`fillHeight`, 默认开启, 显式传 `height` 时关闭)。不要为了铺满去改 `.ant-table-body` / `.ant-spin-container` 的结构, 升级 antd 会失效。
 
 ### 演示页 (preview/)
 

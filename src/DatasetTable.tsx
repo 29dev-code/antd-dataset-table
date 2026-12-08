@@ -49,6 +49,8 @@ interface DatasetTableProps<RecordType> extends Omit<
   onSortChange?: (sortKey?: string) => void;
   /** 固定表格滚动区高度(scroll.y); 不传时按容器实际高度自动计算 */
   height?: number;
+  /** 自动模式下让表格外框铺满容器并把页脚顶到底部; 显式传 height 时不生效, 默认 true */
+  fillHeight?: boolean;
   /** 列宽拖动; 开启后表格切换为 fixed 布局(必须, 否则列宽只当 min-width 用) */
   resizable?: boolean | ResizeConfig;
   /** 列设置面板配置 */
@@ -72,10 +74,12 @@ function DatasetTableInner<RecordType extends Record<keyof RecordType, unknown>>
     size = "middle",
     bordered,
     height,
+    fillHeight = true,
     resizable,
     columnSettingConfig,
     components,
     onRow,
+    styles,
     ...restProps
   } = props;
 
@@ -107,7 +111,7 @@ function DatasetTableInner<RecordType extends Record<keyof RecordType, unknown>>
   } = useSelection({ selectionConfig, dataSource, rowKey });
 
   const tableContainerRef = useRef<HTMLDivElement | null>(null);
-  const availableHeight = useTableHeight(tableContainerRef, { size });
+  const { availableHeight, sectionHeight } = useTableHeight(tableContainerRef, { size });
   // 是否固定表头会决定 antd 用哪个节点做滚动容器, 变化时重新测量宽度
   const containerWidth = useTableWidth(tableContainerRef, `${availableHeight}-${height ?? ""}-${isSelectMode}`);
 
@@ -147,6 +151,7 @@ function DatasetTableInner<RecordType extends Record<keyof RecordType, unknown>>
   const renderRowCheckbox = useCallback(
     (record: RecordType, rowIndex: number) => (
       <Checkbox
+        className="dts-checkbox"
         checked={selectedKeySet.has(record[rowKey] as React.Key)}
         onClick={(event) => event.stopPropagation()}
         onChange={(event) => toggleRow(record, { shiftKey: (event.nativeEvent as MouseEvent).shiftKey })}
@@ -159,6 +164,7 @@ function DatasetTableInner<RecordType extends Record<keyof RecordType, unknown>>
   const headerCheckbox = useMemo(
     () => (
       <Checkbox
+        className="dts-checkbox"
         checked={allPageSelected}
         indeterminate={somePageSelected}
         onChange={toggleAllPage}
@@ -263,6 +269,24 @@ function DatasetTableInner<RecordType extends Record<keyof RecordType, unknown>>
     return { x: hasFiller ? containerWidth : contentWidth, y };
   }, [resizeEnabled, scrollHeight, bordered, hasFiller, containerWidth, contentWidth]);
 
+  // 自动高度下给 .ant-table-container 一个最小高度, 把页脚顶到容器底部.
+  // 用 antd 公开的 styles.section, 不依赖内部类名; 显式传 height 时保持原行为.
+  const fillSectionHeight =
+    fillHeight && height === undefined && sectionHeight > 0 ? sectionHeight - (bordered ? 2 : 0) : undefined;
+
+  const mergedStyles = useMemo<DatasetTableProps<RecordType>["styles"]>(() => {
+    if (!fillSectionHeight) return styles;
+
+    const sectionStyle: React.CSSProperties = { minHeight: fillSectionHeight };
+    if (typeof styles === "function") {
+      return (info) => {
+        const resolved = styles(info) ?? {};
+        return { ...resolved, section: { ...resolved.section, ...sectionStyle } };
+      };
+    }
+    return { ...styles, section: { ...styles?.section, ...sectionStyle } };
+  }, [styles, fillSectionHeight]);
+
   // 展开行配置: columnWidth=40 给展开按钮列保留足够空间, 避免 antd 版本升级后按钮被压缩
   const expandableConfig = useMemo(() => {
     if (expandable) return { ...expandable, columnWidth: EXPAND_COLUMN_WIDTH };
@@ -346,6 +370,7 @@ function DatasetTableInner<RecordType extends Record<keyof RecordType, unknown>>
       <div ref={tableContainerRef} style={{ width: "100%", height: "100%", minHeight: 0, position: "relative" }}>
         <Table<RecordType>
           {...restProps}
+          styles={mergedStyles}
           size={size}
           bordered={bordered}
           rowKey={rowKey}

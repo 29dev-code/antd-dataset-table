@@ -156,6 +156,7 @@ Both features are driven by the header handle and the column setting panel. All 
 | `extraActionRender` | `() => ReactNode`                   | —       | Extra action rendered at the footer left, alongside the multi-select button area                            |
 | `onSortChange`      | `(sortKey?: string) => void`        | —       | Sort change callback. Format: `"field"` (asc), `"-field"` (desc), `undefined` (no sort)                     |
 | `height`            | `number`                            | —       | Set a fixed scroll area height (`scroll.y`). When omitted, it is auto-computed from the container height    |
+| `fillHeight`        | `boolean`                           | `true`  | In auto-height mode, fills the container and pins the footer to the bottom. Ignored when `height` is set      |
 | `resizable`         | `boolean \| ResizeConfig`           | `false` | Enable column resizing (drag the header's right edge, double-click to reset). Switches the table to `tableLayout: "fixed"` |
 | `columnSettingConfig` | `ColumnSettingConfig`             | —       | Column setting panel config (zone labels, whether fixed state can be changed)                              |
 

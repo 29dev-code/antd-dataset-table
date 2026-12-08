@@ -5,7 +5,7 @@ const STYLE_ID = "antd-dataset-table-style";
 const CSS = `
 .dtable-handle{position:absolute;top:0;bottom:0;inset-inline-end:-4px;width:8px;z-index:4;cursor:col-resize;touch-action:none;display:flex;justify-content:center}
 .dtable-handle::after{content:"";width:2px;height:100%;background:currentColor;opacity:0;transition:opacity .12s ease}
-.ant-table-thead th:hover .dtable-handle::after{opacity:.22}
+.dtable-header-cell:hover .dtable-handle::after{opacity:.22}
 .dtable-handle:hover::after{opacity:.55}
 .dtable-resizing,.dtable-resizing *{cursor:col-resize!important}
 .dtable-resize-guide{position:absolute;top:0;height:100%;left:0;width:2px;margin-left:-1px;background:#1677ff;opacity:.85;pointer-events:none;z-index:60;will-change:transform}
@@ -13,7 +13,7 @@ const CSS = `
 .dtable-row-selectable{cursor:pointer}
 .dts-index-cell{display:inline-grid;place-items:center;line-height:1}
 .dts-index-cell>*{grid-area:1/1}
-.dts-index-cell .ant-checkbox-wrapper{margin:0}
+.dts-checkbox{margin:0}
 .dts-index-num{transition:opacity .12s ease,visibility .12s ease}
 .dts-index-check{display:inline-flex;align-items:center;justify-content:center;transition:opacity .12s ease,visibility .12s ease,transform .12s ease}
 .dts-index-cell[data-select="false"] .dts-index-check{opacity:0;visibility:hidden;transform:scale(.85)}

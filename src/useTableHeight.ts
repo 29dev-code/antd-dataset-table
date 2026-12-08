@@ -4,6 +4,13 @@ interface UseTableHeightOptions {
   size?: "small" | "medium" | "middle" | "large";
 }
 
+export interface TableHeights {
+  /** 表体可用高度(scroll.y), 已扣除表头与页脚 */
+  availableHeight: number;
+  /** 表头 + 表体应有的高度(不含页脚), 用于把页脚顶到容器底部 */
+  sectionHeight: number;
+}
+
 const DEFAULT_HEIGHTS: Record<string, { headerHeight: number; footerHeight: number }> = {
   small: { headerHeight: 39, footerHeight: 56 },
   // medium 与 middle 同档(antd v6 新旧命名), 估算值保持一致
@@ -17,14 +24,17 @@ const DEFAULT_HEIGHTS: Record<string, { headerHeight: number; footerHeight: numb
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 /**
- * 自动计算表格可用高度(用于 scroll.y).
+ * 自动计算表格可用高度.
  * 首次在绘制前实测 thead / footer 真实高度避免闪烁, 后续用 requestAnimationFrame 节流,
  * 实测不到时用按 size 的估算值兜底, 自定义主题或 antd 版本升级时自动适配.
+ *
+ * 同时返回 sectionHeight(表头 + 表体), 调用方可用它给 .ant-table-container 设 minHeight,
+ * 让页脚贴住容器底部; antd 没有暴露表体滚动容器的高度入口, 这是不碰内部结构的做法.
  */
 export function useTableHeight(containerRef: React.RefObject<HTMLDivElement | null>, options: UseTableHeightOptions = {}) {
   const { size = "middle" } = options;
   const fallback = DEFAULT_HEIGHTS[size] || DEFAULT_HEIGHTS.middle;
-  const [availableHeight, setAvailableHeight] = useState<number>(0);
+  const [heights, setHeights] = useState<TableHeights>({ availableHeight: 0, sectionHeight: 0 });
   const rafRef = useRef<number>(0);
   const isFirstRef = useRef(true);
 
@@ -35,21 +45,47 @@ export function useTableHeight(containerRef: React.RefObject<HTMLDivElement | nu
     if (!container) return;
 
     // 取不到 DOM 高度时用估算值兜底
-    const getUsedHeight = (): number => {
+    const getUsedHeights = () => {
       const thead = container.querySelector(".ant-table-thead") as HTMLElement | null;
       const footer = container.querySelector(".ant-table-footer") as HTMLElement | null;
-      const realHeader = thead ? thead.getBoundingClientRect().height : fallback.headerHeight;
-      const realFooter = footer ? footer.getBoundingClientRect().height : fallback.footerHeight;
-      return realHeader + realFooter;
+      const headerHeight = thead ? thead.getBoundingClientRect().height : fallback.headerHeight;
+      const footerHeight = footer ? footer.getBoundingClientRect().height : fallback.footerHeight;
+      return { headerHeight, footerHeight };
+    };
+
+    let resizeObserver: ResizeObserver | null = null;
+    let observedFooter: HTMLElement | null = null;
+
+    // 只观察页脚: 表头高度由 size 变化 / 容器 resize 覆盖.
+    // 表头宽度在列宽拖动时持续变化, 观察它会反复触发布局测量, 拖动手感会变差.
+    const syncObservedFooter = () => {
+      if (!resizeObserver) return;
+      const footer = container.querySelector<HTMLElement>(".ant-table-footer");
+      if (footer === observedFooter) return;
+      if (observedFooter) resizeObserver.unobserve(observedFooter);
+      if (footer) resizeObserver.observe(footer);
+      observedFooter = footer;
+    };
+
+    const commit = (containerHeight: number) => {
+      const { headerHeight, footerHeight } = getUsedHeights();
+      // 向下取整, 避免亚像素误差把表格顶出容器
+      const availableHeight = Math.max(0, Math.floor(containerHeight - headerHeight - footerHeight));
+      const sectionHeight = Math.max(0, Math.floor(containerHeight - footerHeight));
+      setHeights((previous) =>
+        previous.availableHeight === availableHeight && previous.sectionHeight === sectionHeight
+          ? previous
+          : { availableHeight, sectionHeight }
+      );
     };
 
     // 首次 mount 时同步实测, 避免首帧闪烁; 后续用 requestAnimationFrame 节流
     const calculateHeight = () => {
+      syncObservedFooter();
+
       if (isFirstRef.current) {
         isFirstRef.current = false;
-        const containerHeight = container.getBoundingClientRect().height;
-        const height = containerHeight - getUsedHeight();
-        setAvailableHeight(height > 0 ? height : 0);
+        commit(container.getBoundingClientRect().height);
         return;
       }
 
@@ -57,24 +93,23 @@ export function useTableHeight(containerRef: React.RefObject<HTMLDivElement | nu
 
       rafRef.current = requestAnimationFrame(() => {
         rafRef.current = 0;
-        const containerHeight = container.getBoundingClientRect().height;
-        const height = containerHeight - getUsedHeight();
-        setAvailableHeight(height > 0 ? height : 0);
+        syncObservedFooter();
+        commit(container.getBoundingClientRect().height);
       });
     };
 
-    calculateHeight();
-
-    // resize 事件覆盖窗口缩放, ResizeObserver 覆盖容器尺寸变化(如侧栏折叠)
-    window.addEventListener("resize", calculateHeight);
-
-    let resizeObserver: ResizeObserver | null = null;
     if ("ResizeObserver" in window) {
       resizeObserver = new ResizeObserver(() => {
         calculateHeight();
       });
-      resizeObserver.observe(container);
     }
+
+    calculateHeight();
+
+    // resize 事件覆盖窗口缩放, ResizeObserver 覆盖容器/页脚尺寸变化(如侧栏折叠 / 多选切换)
+    window.addEventListener("resize", calculateHeight);
+    resizeObserver?.observe(container);
+    syncObservedFooter();
 
     return () => {
       if (rafRef.current) {
@@ -86,7 +121,7 @@ export function useTableHeight(containerRef: React.RefObject<HTMLDivElement | nu
     };
   }, [containerRef, fallback.headerHeight, fallback.footerHeight]);
 
-  return availableHeight;
+  return heights;
 }
 
 /**

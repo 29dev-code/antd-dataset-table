@@ -156,6 +156,7 @@ function App() {
 | `extraActionRender` | `() => ReactNode`                   | —      | 底部左侧额外操作渲染，位于多选按钮区域                                                          |
 | `onSortChange`      | `(sortKey?: string) => void`        | —      | 排序变更回调，`sortKey` 格式为 `"field"`（升序）或 `"-field"`（降序），`undefined` 表示取消排序 |
 | `height`            | `number`                            | —      | 固定表格滚动区高度（`scroll.y`），不传时按容器实际高度自动计算                                  |
+| `fillHeight`        | `boolean`                           | `true` | 自动高度模式下让表格铺满容器并把页脚顶到底部；显式传 `height` 时不生效                          |
 | `resizable`         | `boolean \| ResizeConfig`           | `false` | 开启列宽拖动（拖表头右边界，双击复位）。开启后表格切换为 `tableLayout: "fixed"`                |
 | `columnSettingConfig` | `ColumnSettingConfig`             | —      | 列设置面板配置（区域名称、是否允许固定）                                                        |
 
