@@ -35,12 +35,12 @@ const HEIGHT_OPTIONS = [
 ];
 
 const baseColumns: ColumnItem<DemoItem>[] = [
-  { key: "id", title: "ID", dataIndex: "id", width: 60, align: "center" },
+  { key: "id", title: "ID", dataIndex: "id", width: 60, headerAlign: "center", bodyAlign: "center" },
   { key: "name", title: "姓名", dataIndex: "name", sorter: true, ellipsis: true },
-  { key: "age", title: "年龄", dataIndex: "age", sorter: true, width: 80, align: "center" },
+  { key: "age", title: "年龄", dataIndex: "age", sorter: true, width: 80, headerAlign: "center", bodyAlign: "center" },
   { key: "address", title: "地址", dataIndex: "address", ellipsis: true },
   { key: "email", title: "邮箱", dataIndex: "email", ellipsis: true },
-  { key: "status", title: "状态", dataIndex: "status", width: 80, align: "center" },
+  { key: "status", title: "状态", dataIndex: "status", width: 80, headerAlign: "center", bodyAlign: "center" },
 ];
 
 // 扩展列: 用于演示横向滚动 + 列固定 + 拖动列宽

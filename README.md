@@ -194,13 +194,14 @@ function App() {
 | `width`     | `number`                                                                  | —      | 列宽度（px）                              |
 | `sorter`    | `boolean`                                                                 | —      | 是否可排序                                |
 | `hidden`    | `boolean`                                                                 | —      | 是否默认隐藏（可通过列配置面板显示）      |
-| `align`     | `"left" \| "right" \| "center"`                                           | —      | 对齐方式（表头与表体共用），可用 `headerAlign` / `bodyAlign` 单独覆盖 |
-| `headerAlign` | `"left" \| "right" \| "center"`                                         | —      | 仅表头对齐，覆盖 `align`                  |
-| `bodyAlign` | `"left" \| "right" \| "center"`                                           | —      | 仅表体对齐，覆盖 `align`                  |
+| `headerAlign` | `"left" \| "right" \| "center"`                                         | —      | 表头对齐，默认靠左                        |
+| `bodyAlign` | `"left" \| "right" \| "center"`                                           | —      | 表体对齐，默认靠左                        |
 | `fixed`     | `"left" \| "right"`                                                       | —      | 固定列                                    |
 | `render`    | `({ record, index }: { record: RecordType; index: number }) => ReactNode` | —      | 自定义渲染，不传时按 `dataIndex` 取值显示 |
 
-> 继承 antd `ColumnType` 的所有其他属性（除 `key`、`title`、`dataIndex`、`render` 外），如 `filters`、`onFilter`、`ellipsis` 等均可使用。
+> 继承 antd `ColumnType` 的所有其他属性（除 `key`、`title`、`dataIndex`、`render`、`align` 外），如 `filters`、`onFilter`、`ellipsis` 等均可使用。
+>
+> 对齐不再使用 antd 的 `align`（它同时作用于表头与表体），改为 `headerAlign` / `bodyAlign` 两个字段分别设置，都不传时按靠左渲染。
 
 ### SelectionConfig
 

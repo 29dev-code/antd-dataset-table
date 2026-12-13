@@ -1,16 +1,18 @@
 import type { ColumnType } from "antd/es/table";
 
-/** 单元格对齐方向, 与 antd ColumnType.align 一致 */
+/** 单元格对齐方向, 与 antd ColumnType.align 的取值范围一致 */
 export type ColumnAlign = "left" | "center" | "right";
 
-// 扩展 antd ColumnType, 覆盖 key/title/dataIndex/render 类型
-export interface ColumnItem<RecordType> extends Omit<ColumnType<RecordType>, "key" | "title" | "dataIndex" | "render"> {
+// 扩展 antd ColumnType, 覆盖 key/title/dataIndex/render/align 类型
+// align 会同时作用于表头和表体, 这里拆成 headerAlign / bodyAlign 两个独立字段
+export interface ColumnItem<RecordType>
+  extends Omit<ColumnType<RecordType>, "key" | "title" | "dataIndex" | "render" | "align"> {
   key: string;
   title?: string;
   dataIndex?: string | string[];
-  /** 表头对齐; 不传时跟随 align */
+  /** 表头对齐, 默认靠左 */
   headerAlign?: ColumnAlign;
-  /** 表体对齐; 不传时跟随 align */
+  /** 表体对齐, 默认靠左 */
   bodyAlign?: ColumnAlign;
   /** 自定义渲染函数, 参数为当前行数据和当前页内索引 */
   render?: ({ record, index }: { record: RecordType; index: number }) => React.ReactNode;

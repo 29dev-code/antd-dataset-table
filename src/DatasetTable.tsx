@@ -19,6 +19,7 @@ import {
   insertFillerColumn,
   sumColumnWidths,
   toAntdColumns,
+  withCellAlign,
 } from "./columns";
 import ResizableHeaderCell from "./ResizableHeaderCell";
 import { shouldIgnoreRowClick } from "./rowClick";
@@ -190,29 +191,33 @@ function DatasetTableInner<RecordType extends Record<keyof RecordType, unknown>>
       </span>
     );
 
-    return {
-      key: "__index__",
-      title: cell("序号", headerCheckbox),
-      dataIndex: "index",
-      width: INDEX_COLUMN_WIDTH,
-      align: "center",
-      fixed: "left",
-      render: (_value: unknown, record: RecordType, rowIndex: number) =>
-        cell(rowIndex + 1, renderRowCheckbox(record, rowIndex)),
-    };
+    return withCellAlign<RecordType>(
+      {
+        key: "__index__",
+        title: cell("序号", headerCheckbox),
+        dataIndex: "index",
+        width: INDEX_COLUMN_WIDTH,
+        fixed: "left",
+        render: (_value: unknown, record: RecordType, rowIndex: number) =>
+          cell(rowIndex + 1, renderRowCheckbox(record, rowIndex)),
+      },
+      { headerAlign: "center", bodyAlign: "center" }
+    );
   }, [inlineCheckbox, headerCheckbox, renderRowCheckbox]);
 
   const selectColumn = useMemo<ColumnType<RecordType> | null>(() => {
     if (!dedicatedSelectColumn) return null;
-    return {
-      key: "__select__",
-      title: headerCheckbox,
-      width: 32,
-      align: "center",
-      fixed: "left",
-      className: "dts-select-cell",
-      render: (_value: unknown, record: RecordType, rowIndex: number) => renderRowCheckbox(record, rowIndex),
-    };
+    return withCellAlign<RecordType>(
+      {
+        key: "__select__",
+        title: headerCheckbox,
+        width: 32,
+        fixed: "left",
+        className: "dts-select-cell",
+        render: (_value: unknown, record: RecordType, rowIndex: number) => renderRowCheckbox(record, rowIndex),
+      },
+      { headerAlign: "center", bodyAlign: "center" }
+    );
   }, [dedicatedSelectColumn, headerCheckbox, renderRowCheckbox]);
 
   // 操作列由组件内部生成, 宽度默认按当前页内容量出来(见 useActionColumnWidth), 传 actionColumnWidth 则固定
@@ -231,20 +236,21 @@ function DatasetTableInner<RecordType extends Record<keyof RecordType, unknown>>
 
   const actionColumn = useMemo<ColumnType<RecordType> | null>(() => {
     if (!rowActionRender) return null;
-    return {
-      key: "action",
-      title: "操作",
-      dataIndex: "action",
-      width: resolvedActionWidth,
-      // 表体靠左、表头居中: align 会同时落到 th / td, 再用 onHeaderCell 把表头覆盖回居中
-      align: "left",
-      fixed: "right",
-      onHeaderCell: () => ({ style: { textAlign: "center" } }) as React.HTMLAttributes<HTMLTableCellElement>,
-      // 操作列整列不参与"点行勾选", 避免误触
-      onCell: () => ({ "data-row-select-ignore": true }) as React.HTMLAttributes<HTMLTableCellElement>,
-      // 包一层 nowrap 收缩容器: 内容不被列宽挤压, 组件才能量到真实内容宽度
-      render: (_value, record) => <span className="dts-action-inner">{rowActionRender(record)}</span>,
-    };
+    return withCellAlign<RecordType>(
+      {
+        key: "action",
+        title: "操作",
+        dataIndex: "action",
+        width: resolvedActionWidth,
+        fixed: "right",
+        // 操作列整列不参与"点行勾选", 避免误触
+        onCell: () => ({ "data-row-select-ignore": true }) as React.HTMLAttributes<HTMLTableCellElement>,
+        // 包一层 nowrap 收缩容器: 内容不被列宽挤压, 组件才能量到真实内容宽度
+        render: (_value, record) => <span className="dts-action-inner">{rowActionRender(record)}</span>,
+      },
+      // 表头居中、表体靠左: 各行按钮数量不同时, 左侧对齐更整齐
+      { headerAlign: "center", bodyAlign: "left" }
+    );
   }, [rowActionRender, resolvedActionWidth]);
 
   const dataColumns = useMemo(() => toAntdColumns(columns), [columns]);

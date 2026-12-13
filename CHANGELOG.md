@@ -5,10 +5,11 @@
 ### 新增
 
 - `actionColumnWidth` 属性：显式指定操作列宽度。
-- `ColumnItem.headerAlign` / `ColumnItem.bodyAlign`：表头与表体可分别设置对齐方式，不传时沿用 `align`（`align` 仍是两处共用，保持原有语义）。
+- `ColumnItem.headerAlign` / `ColumnItem.bodyAlign`：表头与表体分别设置对齐方式，不传时都按靠左渲染。
 
 ### 行为变化
 
+- **移除 `ColumnItem.align`**：改用 `headerAlign` / `bodyAlign`；运行期即使传了 `align` 也会被忽略。两者都不传时表头表体都靠左。
 - 操作列宽度不再写死 160px：默认按当前页实际渲染内容测量后回填（限制在 72–480px），内容少时列变窄、内容多时完整展示；需要旧行为传 `actionColumnWidth={160}`。
 - 操作列内容包了一层 `.dts-action-inner`（`inline-block` + `nowrap`），用于量取真实内容宽度；内容不再被列宽挤压折行。
 - 操作列对齐改为表头居中、表体靠左（此前表头表体都居中），多行按钮数量不同时左侧对齐更整齐。

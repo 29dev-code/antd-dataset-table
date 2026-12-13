@@ -1,5 +1,5 @@
 import type { ColumnsType, ColumnType } from "antd/es/table";
-import type { ColumnConfig, ColumnItem } from "./types";
+import type { ColumnAlign, ColumnConfig, ColumnItem } from "./types";
 import { DEFAULT_COLUMN_WIDTH, resolveColumnWidth } from "./types";
 
 /** 填充列 key: 列宽总和不足容器宽度时补一列, 让表格宽度精确等于容器宽度 */
@@ -19,39 +19,53 @@ export interface ResizeHandlers {
   onResizeReset: (event: React.MouseEvent<HTMLElement>, columnKey: string) => void;
 }
 
+export interface CellAlignOptions {
+  headerAlign?: ColumnAlign;
+  bodyAlign?: ColumnAlign;
+}
+
+/**
+ * 表头 / 表体对齐落成单元格 style.textAlign.
+ * rc-table 的合并顺序是 `alignStyle → onHeaderCell/onCell 的 style`, 所以单元格级样式能盖住 align;
+ * 同时把 align 删掉, 避免与分开设置的两种对齐冲突(老代码运行时传进来的 align 也会被忽略).
+ */
+export function withCellAlign<RecordType>(column: ColumnType<RecordType>, options: CellAlignOptions): ColumnType<RecordType> {
+  const next: ColumnType<RecordType> = { ...column };
+  const { headerAlign, bodyAlign } = options;
+  delete next.align;
+
+  if (headerAlign) {
+    const userOnHeaderCell = column.onHeaderCell;
+    next.onHeaderCell = (info) => {
+      const userProps = userOnHeaderCell?.(info) ?? {};
+      return { ...userProps, style: { ...userProps.style, textAlign: headerAlign } };
+    };
+  }
+
+  if (bodyAlign) {
+    const userOnCell = column.onCell;
+    next.onCell = (record, rowIndex) => {
+      const userProps = userOnCell?.(record, rowIndex) ?? {};
+      return { ...userProps, style: { ...userProps.style, textAlign: bodyAlign } };
+    };
+  }
+
+  return next;
+}
+
 /**
  * ColumnItem.render 的签名是 `{ record, index }`, 与 antd 的 `(value, record, index)` 不同,
  * 这里做一层适配. 只在 columns 变化时调用, 渲染期不产生新函数.
- *
- * 同时把 headerAlign / bodyAlign 落成单元格 style.textAlign:
- * rc-table 的合并顺序是 `alignStyle → onHeaderCell/onCell 的 style`, 所以单元格级样式能盖住 align,
- * 从而做到表头与表体各用各的对齐方式.
+ * headerAlign / bodyAlign 是本组件的对齐字段, 由 withCellAlign 转成单元格样式, 不进 antd 列对象.
  */
 export function toAntdColumns<RecordType>(columns: ColumnItem<RecordType>[]): ColumnsType<RecordType> {
   return columns.map((column) => {
-    // headerAlign / bodyAlign 是组件扩展字段, 不进 antd 列对象
     const { headerAlign, bodyAlign, render, ...rest } = column;
-    const next: ColumnType<RecordType> = { ...rest };
+    const next = withCellAlign<RecordType>(rest as ColumnType<RecordType>, { headerAlign, bodyAlign });
 
     if (render) {
       const columnRender = render;
       next.render = (_value: unknown, record: RecordType, index: number) => columnRender({ record, index });
-    }
-
-    if (headerAlign) {
-      const userOnHeaderCell = column.onHeaderCell;
-      next.onHeaderCell = (info) => {
-        const userProps = userOnHeaderCell?.(info) ?? {};
-        return { ...userProps, style: { ...userProps.style, textAlign: headerAlign } };
-      };
-    }
-
-    if (bodyAlign) {
-      const userOnCell = column.onCell;
-      next.onCell = (record, rowIndex) => {
-        const userProps = userOnCell?.(record, rowIndex) ?? {};
-        return { ...userProps, style: { ...userProps.style, textAlign: bodyAlign } };
-      };
     }
 
     return next;

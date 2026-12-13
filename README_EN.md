@@ -194,13 +194,14 @@ Both features are driven by the header handle and the column setting panel. All 
 | `width`     | `number`                                                                  | —       | Column width in pixels                                                         |
 | `sorter`    | `boolean`                                                                 | —       | Whether the column is sortable                                                 |
 | `hidden`    | `boolean`                                                                 | —       | Whether the column is hidden by default (can be shown via column config panel) |
-| `align`     | `"left" \| "right" \| "center"`                                           | —       | Alignment for both header and body — override per side with `headerAlign` / `bodyAlign` |
-| `headerAlign` | `"left" \| "right" \| "center"`                                         | —       | Header-only alignment, overrides `align`                                       |
-| `bodyAlign` | `"left" \| "right" \| "center"`                                           | —       | Body-only alignment, overrides `align`                                         |
+| `headerAlign` | `"left" \| "right" \| "center"`                                         | —       | Header alignment, defaults to left                                             |
+| `bodyAlign` | `"left" \| "right" \| "center"`                                           | —       | Body alignment, defaults to left                                               |
 | `fixed`     | `"left" \| "right"`                                                       | —       | Fixed column                                                                   |
 | `render`    | `({ record, index }: { record: RecordType; index: number }) => ReactNode` | —       | Custom render. Falls back to `dataIndex` value when not provided               |
 
-> Inherits all other antd `ColumnType` properties (except `key`, `title`, `dataIndex`, `render`), such as `filters`, `onFilter`, `ellipsis`, etc.
+> Inherits all other antd `ColumnType` properties (except `key`, `title`, `dataIndex`, `render`, `align`), such as `filters`, `onFilter`, `ellipsis`, etc.
+>
+> Alignment does not use antd's `align` (which hits header and body at once). Use `headerAlign` / `bodyAlign` instead; both default to left.
 
 ### SelectionConfig
 
