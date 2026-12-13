@@ -236,8 +236,10 @@ function DatasetTableInner<RecordType extends Record<keyof RecordType, unknown>>
       title: "操作",
       dataIndex: "action",
       width: resolvedActionWidth,
-      align: "center",
+      // 表体靠左、表头居中: align 会同时落到 th / td, 再用 onHeaderCell 把表头覆盖回居中
+      align: "left",
       fixed: "right",
+      onHeaderCell: () => ({ style: { textAlign: "center" } }) as React.HTMLAttributes<HTMLTableCellElement>,
       // 操作列整列不参与"点行勾选", 避免误触
       onCell: () => ({ "data-row-select-ignore": true }) as React.HTMLAttributes<HTMLTableCellElement>,
       // 包一层 nowrap 收缩容器: 内容不被列宽挤压, 组件才能量到真实内容宽度

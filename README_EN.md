@@ -137,6 +137,7 @@ Both features are driven by the header handle and the column setting panel. All 
 **Action column** (`rowActionRender`)
 
 - The action column is generated internally — it is not part of `columns` and does not appear in the column panel.
+- Alignment is fixed: header centered, body left-aligned (keeps buttons tidy when rows have different button counts); it does not follow `align`.
 - Its width is measured from the current page content (content is wrapped in `.dts-action-inner`, which shrinks to content width) and clamped to 72–480px; pass `actionColumnWidth` to pin a fixed width.
 - Measurement is per current page, so the width follows the rendered buttons; pin `actionColumnWidth` if you need a stable width across pages.
 
