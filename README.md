@@ -193,7 +193,9 @@ function App() {
 | `width`     | `number`                                                                  | —      | 列宽度（px）                              |
 | `sorter`    | `boolean`                                                                 | —      | 是否可排序                                |
 | `hidden`    | `boolean`                                                                 | —      | 是否默认隐藏（可通过列配置面板显示）      |
-| `align`     | `"left" \| "right" \| "center"`                                           | —      | 对齐方式                                  |
+| `align`     | `"left" \| "right" \| "center"`                                           | —      | 对齐方式（表头与表体共用），可用 `headerAlign` / `bodyAlign` 单独覆盖 |
+| `headerAlign` | `"left" \| "right" \| "center"`                                         | —      | 仅表头对齐，覆盖 `align`                  |
+| `bodyAlign` | `"left" \| "right" \| "center"`                                           | —      | 仅表体对齐，覆盖 `align`                  |
 | `fixed`     | `"left" \| "right"`                                                       | —      | 固定列                                    |
 | `render`    | `({ record, index }: { record: RecordType; index: number }) => ReactNode` | —      | 自定义渲染，不传时按 `dataIndex` 取值显示 |
 

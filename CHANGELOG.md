@@ -5,6 +5,7 @@
 ### 新增
 
 - `actionColumnWidth` 属性：显式指定操作列宽度。
+- `ColumnItem.headerAlign` / `ColumnItem.bodyAlign`：表头与表体可分别设置对齐方式，不传时沿用 `align`（`align` 仍是两处共用，保持原有语义）。
 
 ### 行为变化
 

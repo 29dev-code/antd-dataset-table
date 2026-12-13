@@ -22,15 +22,39 @@ export interface ResizeHandlers {
 /**
  * ColumnItem.render 的签名是 `{ record, index }`, 与 antd 的 `(value, record, index)` 不同,
  * 这里做一层适配. 只在 columns 变化时调用, 渲染期不产生新函数.
+ *
+ * 同时把 headerAlign / bodyAlign 落成单元格 style.textAlign:
+ * rc-table 的合并顺序是 `alignStyle → onHeaderCell/onCell 的 style`, 所以单元格级样式能盖住 align,
+ * 从而做到表头与表体各用各的对齐方式.
  */
 export function toAntdColumns<RecordType>(columns: ColumnItem<RecordType>[]): ColumnsType<RecordType> {
   return columns.map((column) => {
-    if (!column.render) return { ...column };
-    const columnRender = column.render;
-    return {
-      ...column,
-      render: (_value: unknown, record: RecordType, index: number) => columnRender({ record, index }),
-    };
+    // headerAlign / bodyAlign 是组件扩展字段, 不进 antd 列对象
+    const { headerAlign, bodyAlign, render, ...rest } = column;
+    const next: ColumnType<RecordType> = { ...rest };
+
+    if (render) {
+      const columnRender = render;
+      next.render = (_value: unknown, record: RecordType, index: number) => columnRender({ record, index });
+    }
+
+    if (headerAlign) {
+      const userOnHeaderCell = column.onHeaderCell;
+      next.onHeaderCell = (info) => {
+        const userProps = userOnHeaderCell?.(info) ?? {};
+        return { ...userProps, style: { ...userProps.style, textAlign: headerAlign } };
+      };
+    }
+
+    if (bodyAlign) {
+      const userOnCell = column.onCell;
+      next.onCell = (record, rowIndex) => {
+        const userProps = userOnCell?.(record, rowIndex) ?? {};
+        return { ...userProps, style: { ...userProps.style, textAlign: bodyAlign } };
+      };
+    }
+
+    return next;
   });
 }
 

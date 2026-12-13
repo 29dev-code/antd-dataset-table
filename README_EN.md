@@ -193,7 +193,9 @@ Both features are driven by the header handle and the column setting panel. All 
 | `width`     | `number`                                                                  | —       | Column width in pixels                                                         |
 | `sorter`    | `boolean`                                                                 | —       | Whether the column is sortable                                                 |
 | `hidden`    | `boolean`                                                                 | —       | Whether the column is hidden by default (can be shown via column config panel) |
-| `align`     | `"left" \| "right" \| "center"`                                           | —       | Text alignment                                                                 |
+| `align`     | `"left" \| "right" \| "center"`                                           | —       | Alignment for both header and body — override per side with `headerAlign` / `bodyAlign` |
+| `headerAlign` | `"left" \| "right" \| "center"`                                         | —       | Header-only alignment, overrides `align`                                       |
+| `bodyAlign` | `"left" \| "right" \| "center"`                                           | —       | Body-only alignment, overrides `align`                                         |
 | `fixed`     | `"left" \| "right"`                                                       | —       | Fixed column                                                                   |
 | `render`    | `({ record, index }: { record: RecordType; index: number }) => ReactNode` | —       | Custom render. Falls back to `dataIndex` value when not provided               |
 
