@@ -10,6 +10,8 @@ import type {
 } from "antd/es/table/interface";
 import React, { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import {
+  ACTION_COLUMN_MAX_WIDTH,
+  ACTION_COLUMN_MIN_WIDTH,
   ACTION_COLUMN_WIDTH,
   applyColumnConfig,
   EXPAND_COLUMN_WIDTH,
@@ -30,6 +32,7 @@ import type {
   SelectionConfig,
 } from "./types";
 import { MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH } from "./types";
+import { useActionColumnWidth } from "./useActionColumnWidth";
 import { useColumnConfig } from "./useColumnConfig";
 import { useColumnResize } from "./useColumnResize";
 import { useSelection } from "./useSelection";
@@ -44,6 +47,8 @@ interface DatasetTableProps<RecordType> extends Omit<
   columns: ColumnItem<RecordType>[];
   selectionConfig?: SelectionConfig<RecordType>;
   rowActionRender?: (record: RecordType) => React.ReactNode;
+  /** 操作列宽度; 不传时按当前页内容自适应, 传数值则固定宽度 */
+  actionColumnWidth?: number;
   paginationConfig?: PaginationConfig;
   extraActionRender?: () => React.ReactNode;
   onSortChange?: (sortKey?: string) => void;
@@ -68,6 +73,7 @@ function DatasetTableInner<RecordType extends Record<keyof RecordType, unknown>>
     selectionConfig,
     expandable,
     rowActionRender,
+    actionColumnWidth,
     paginationConfig,
     extraActionRender,
     onSortChange,
@@ -209,20 +215,35 @@ function DatasetTableInner<RecordType extends Record<keyof RecordType, unknown>>
     };
   }, [dedicatedSelectColumn, headerCheckbox, renderRowCheckbox]);
 
+  // 操作列由组件内部生成, 宽度默认按当前页内容量出来(见 useActionColumnWidth), 传 actionColumnWidth 则固定
+  const resolvedActionWidth = useActionColumnWidth({
+    containerRef: tableContainerRef,
+    enabled: Boolean(rowActionRender),
+    fixedWidth: actionColumnWidth,
+    fallback: ACTION_COLUMN_WIDTH,
+    minWidth: ACTION_COLUMN_MIN_WIDTH,
+    maxWidth: ACTION_COLUMN_MAX_WIDTH,
+    dataSource,
+    rowActionRender,
+    size,
+    bordered,
+  });
+
   const actionColumn = useMemo<ColumnType<RecordType> | null>(() => {
     if (!rowActionRender) return null;
     return {
       key: "action",
       title: "操作",
       dataIndex: "action",
-      width: ACTION_COLUMN_WIDTH,
+      width: resolvedActionWidth,
       align: "center",
       fixed: "right",
       // 操作列整列不参与"点行勾选", 避免误触
       onCell: () => ({ "data-row-select-ignore": true }) as React.HTMLAttributes<HTMLTableCellElement>,
-      render: (_value, record) => rowActionRender(record),
+      // 包一层 nowrap 收缩容器: 内容不被列宽挤压, 组件才能量到真实内容宽度
+      render: (_value, record) => <span className="dts-action-inner">{rowActionRender(record)}</span>,
     };
-  }, [rowActionRender]);
+  }, [rowActionRender, resolvedActionWidth]);
 
   const dataColumns = useMemo(() => toAntdColumns(columns), [columns]);
 

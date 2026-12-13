@@ -134,6 +134,12 @@ function App() {
 - 渲染顺序恒为 `[选择列][展开列][序号][左固定...][不固定...][右固定...][操作列]`，满足 antd 对固定列必须连续的要求。
 - 固定列的阴影与层级完全交给 antd（`-fix-start-shadow-show` / `-fix-end-shadow-show` + `--z-offset`），组件未额外覆盖，不支持自定义阴影样式。
 
+**操作列**（`rowActionRender`）
+
+- 操作列由组件内部生成，不在 `columns` 里、也不参与列设置面板。
+- 宽度默认按当前页的实际内容量出来（内容包在 `.dts-action-inner` 里收缩到内容宽度，量出后回填列宽并加单元格内边距），限制在 72–480px；需要固定宽度时传 `actionColumnWidth`。
+- 自适应是按当前页渲染内容计算的，不同页操作按钮数量不同时列宽会跟着变；需要稳定宽度请显式传 `actionColumnWidth`。
+
 **兼容性说明**：未开启 `resizable` 时，`scroll.x` 仍为 `max-content`、布局仍为 `auto`，行为与 1.0.x 完全一致。
 
 ## API
@@ -152,6 +158,7 @@ function App() {
 | `dataSource`        | `RecordType[]`                      | —      | 数据源（必填）                                                                                  |
 | `selectionConfig`   | `SelectionConfig<RecordType>`       | —      | 多选配置，传入后表格底部显示多选操作栏                                                          |
 | `rowActionRender`   | `(record: RecordType) => ReactNode` | —      | 操作列渲染函数，返回操作列内容                                                                  |
+| `actionColumnWidth` | `number`                            | —      | 操作列宽度。不传时按当前页内容自适应（72–480px），传数值则固定宽度                              |
 | `paginationConfig`  | `PaginationConfig`                  | —      | 分页配置，传入后表格底部显示分页组件                                                            |
 | `extraActionRender` | `() => ReactNode`                   | —      | 底部左侧额外操作渲染，位于多选按钮区域                                                          |
 | `onSortChange`      | `(sortKey?: string) => void`        | —      | 排序变更回调，`sortKey` 格式为 `"field"`（升序）或 `"-field"`（降序），`undefined` 表示取消排序 |

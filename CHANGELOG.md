@@ -1,5 +1,20 @@
 # Changelog
 
+## 未发布
+
+### 新增
+
+- `actionColumnWidth` 属性：显式指定操作列宽度。
+
+### 行为变化
+
+- 操作列宽度不再写死 160px：默认按当前页实际渲染内容测量后回填（限制在 72–480px），内容少时列变窄、内容多时完整展示；需要旧行为传 `actionColumnWidth={160}`。
+- 操作列内容包了一层 `.dts-action-inner`（`inline-block` + `nowrap`），用于量取真实内容宽度；内容不再被列宽挤压折行。
+
+### 内部
+
+- 新增 `useActionColumnWidth`：`useLayoutEffect` 中读取 `.dts-action-inner` 的实际宽度 + 单元格内边距，差值 ≤1px 不提交，避免更新循环。
+
 ## 1.2.0
 
 ### 新增

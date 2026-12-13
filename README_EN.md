@@ -134,6 +134,12 @@ Both features are driven by the header handle and the column setting panel. All 
 - Render order is always `[selection][expand][index][left][normal][right][action]`, which satisfies antd's requirement that fixed columns stay contiguous.
 - Shadows and stacking are left entirely to antd (`-fix-start-shadow-show` / `--z-offset`); no custom shadow styles are applied.
 
+**Action column** (`rowActionRender`)
+
+- The action column is generated internally — it is not part of `columns` and does not appear in the column panel.
+- Its width is measured from the current page content (content is wrapped in `.dts-action-inner`, which shrinks to content width) and clamped to 72–480px; pass `actionColumnWidth` to pin a fixed width.
+- Measurement is per current page, so the width follows the rendered buttons; pin `actionColumnWidth` if you need a stable width across pages.
+
 **Compatibility**: with `resizable` disabled, `scroll.x` stays `max-content` and the layout stays `auto` — identical to 1.0.x.
 
 ## API
@@ -152,6 +158,7 @@ Both features are driven by the header handle and the column setting panel. All 
 | `dataSource`        | `RecordType[]`                      | —       | Data source (required)                                                                                      |
 | `selectionConfig`   | `SelectionConfig<RecordType>`       | —       | Batch selection config. When provided, a multi-select toolbar appears in the footer                         |
 | `rowActionRender`   | `(record: RecordType) => ReactNode` | —       | Render function for the action column                                                                       |
+| `actionColumnWidth` | `number`                            | —       | Action column width. Omitted = auto-fit to current page content (72–480px); a number pins it                 |
 | `paginationConfig`  | `PaginationConfig`                  | —       | Pagination config. When provided, pagination appears in the footer                                          |
 | `extraActionRender` | `() => ReactNode`                   | —       | Extra action rendered at the footer left, alongside the multi-select button area                            |
 | `onSortChange`      | `(sortKey?: string) => void`        | —       | Sort change callback. Format: `"field"` (asc), `"-field"` (desc), `undefined` (no sort)                     |

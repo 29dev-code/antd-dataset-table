@@ -6,7 +6,11 @@ import { DEFAULT_COLUMN_WIDTH, resolveColumnWidth } from "./types";
 export const FILLER_COLUMN_KEY = "__dataset_table_filler__";
 
 export const INDEX_COLUMN_WIDTH = 60;
+/** 操作列兜底宽度: 测量前先按它渲染, 也用于显式固定宽度 */
 export const ACTION_COLUMN_WIDTH = 160;
+/** 操作列自适应宽度的收放边界, 防止异常内容把表格撑坏 */
+export const ACTION_COLUMN_MIN_WIDTH = 72;
+export const ACTION_COLUMN_MAX_WIDTH = 480;
 /** antd 会给 expandable 自动补一列展开列, 它不在 columns 里但占实际宽度 */
 export const EXPAND_COLUMN_WIDTH = 40;
 
