@@ -3,7 +3,11 @@ const STYLE_ID = "antd-dataset-table-style";
 // 组件按需注入的样式: 悬停 / 拖动态需要伪类, 内联样式表达不了.
 // 颜色全部基于 currentColor + 中性半透明叠加, 亮暗主题都能自适应, 不依赖 antd token 变量.
 const CSS = `
-.dtable-handle{position:absolute;top:0;bottom:0;inset-inline-end:-4px;width:8px;z-index:4;cursor:col-resize;touch-action:none;display:flex;justify-content:center}
+/* 注意: 层级必须低于固定列的 z-index(antd 为 calc(var(--z-offset-reverse) + 2), 最右固定列 = 3).
+   普通表头单元格的 z-index 是 auto 且不建层叠上下文, handle 的 z-index 直接和外层的固定列比较:
+   1 < 3 时固定列能盖住它; 放大到 4 就会反过来压住固定列, 横向滚动后鼠标停在固定列上会命中
+   被盖住那一列的拖动条(hover 出竖线, 且能拖动看不见的列). */
+.dtable-handle{position:absolute;top:0;bottom:0;inset-inline-end:-4px;width:8px;z-index:1;cursor:col-resize;touch-action:none;display:flex;justify-content:center}
 .dtable-handle::after{content:"";width:2px;height:100%;background:currentColor;opacity:0;transition:opacity .12s ease}
 .dtable-header-cell:hover .dtable-handle::after{opacity:.22}
 .dtable-handle:hover::after{opacity:.55}
