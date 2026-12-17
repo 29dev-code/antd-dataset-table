@@ -331,9 +331,9 @@ function DatasetTableInner<RecordType extends Record<keyof RecordType, unknown>>
     };
   }, [components, resizeEnabled]);
 
-  // 行点击勾选: 与调用方自己的 onRow 合并, 不覆盖.
-  // 仍限定在多选模式内, 避免普通浏览时误选(模式可点复选框或"开启多选"进入)
-  const rowClickEnabled = Boolean(selectionConfig?.rowClickSelect) && isSelectMode;
+  // 行点击勾选: 多选模式下默认开启, 显式传 rowClickSelect: false 可关闭; 与调用方自己的 onRow 合并, 不覆盖.
+  // 仍限定在 isSelectMode 内, 避免普通浏览时误选(模式可点复选框或"开启多选"进入)
+  const rowClickEnabled = selectionConfig?.rowClickSelect !== false && isSelectMode;
   const ignoreRowClickSelector = selectionConfig?.ignoreRowClickSelector;
   const mergedOnRow = useCallback(
     (record: RecordType, index?: number) => {

@@ -102,7 +102,7 @@ export interface SelectionConfig<RecordType> {
   selectedRowKeys: React.Key[];
   /** 是否强制开启多选模式, 为 true 时多选不可关闭, 默认 false */
   forcedSelectMode?: boolean;
-  /** 点击整行切换勾选状态, 默认 false */
+  /** 多选模式下点击整行切换勾选状态, 默认 true; 传 false 关闭. 普通浏览时不会触发 */
   rowClickSelect?: boolean;
   /** 追加到默认忽略列表的 CSS 选择器, 命中的元素点击不触发行勾选 */
   ignoreRowClickSelector?: string;

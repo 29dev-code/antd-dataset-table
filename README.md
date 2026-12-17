@@ -212,12 +212,14 @@ function App() {
 | `batchActionRender` | `(records: RecordType[]) => ReactNode` | —       | 批量操作按钮渲染                                                                |
 | `onChange`          | `(records: RecordType[], keys: React.Key[]) => void` | —       | 选中项变更回调, `keys` 为唯一真相                         |
 | `forcedSelectMode`  | `boolean`                              | `false` | 是否强制开启多选模式, 为 true 时多选不可关闭                                    |
-| `rowClickSelect`    | `boolean`                              | `false` | 点击整行切换勾选(行内按钮/链接/复选框/展开图标不触发)                            |
+| `rowClickSelect`    | `boolean`                              | `true`  | 多选模式下点击整行切换勾选, 传 `false` 关闭(行内按钮/链接/复选框/展开图标不触发) 
 | `ignoreRowClickSelector` | `string`                          | —       | 追加到默认忽略列表的 CSS 选择器, 命中元素点击不勾选                              |
 
-**复选框并入序号列**: 多选开启时该列原地切换成复选框(序号与复选框不并存, 交叉淡入淡出), 关闭后切回序号 —— 列数与列宽全程不变, 所以切换模式不会让表格跳动, 也不会留下空列。表头复选框可全选当前页, 按住 `Shift` 点击可连选一段; 勾选任意行会自动进入多选模式并在底部展开批量操作栏。点整行勾选(`rowClickSelect`)仍限定在多选模式内, 避免浏览时误选。
+**复选框并入序号列**: 多选开启时该列原地切换成复选框(序号与复选框不并存, 交叉淡入淡出), 关闭后切回序号 —— 列数与列宽全程不变, 所以切换模式不会让表格跳动, 也不会留下空列。表头复选框可全选当前页, 按住 `Shift` 点击可连选一段; 勾选任意行会自动进入多选模式并在底部展开批量操作栏。多选模式下默认点击整行即可切换勾选(`rowClickSelect` 默认 `true`, 传 `false` 关闭), 仍限定在多选模式内, 避免浏览时误选。
 
 `forcedSelectMode: true` 时多选不可关闭、布局恒定, 因此会额外给一列(32px, 固定在左)专门放复选框, 序号列保持纯数字 —— 此时是 `[复选框][序号]` 两列。
+
+底部「已选择 N 项」弹窗的宽度默认 480px, 会随 `displayColumnKeys` 展示的列数与列宽自动扩展(上限为视口宽度), 列多时无需横向滚动。
 
 ### PaginationConfig
 

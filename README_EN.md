@@ -212,12 +212,14 @@ Both features are driven by the header handle and the column setting panel. All 
 | `batchActionRender` | `(records: RecordType[]) => ReactNode` | —       | Batch action button render                                                                               |
 | `onChange`          | `(records: RecordType[], keys: React.Key[]) => void` | —       | Selection change callback; `keys` is the source of truth                 |
 | `forcedSelectMode`  | `boolean`                              | `false` | Force selection mode on; when `true`, selection cannot be closed                                         |
-| `rowClickSelect`    | `boolean`                              | `false` | Click a row to toggle selection (buttons/links/checkboxes/expand icons are ignored)                       |
+| `rowClickSelect`    | `boolean`                              | `true`  | Click a row to toggle selection in selection mode; pass `false` to disable (buttons/links/checkboxes/expand icons are ignored) |
 | `ignoreRowClickSelector` | `string`                          | —       | Extra CSS selector appended to the default ignore list                                                   |
 
-**Checkboxes live inside the index column**: when selection is on, that cell swaps the row number for a checkbox (never both), and swaps back when selection is off — column count and widths never change, so toggling the mode neither shifts the table nor leaves an empty gutter. The header checkbox selects the current page, `Shift`-click selects a range, and checking any row enters selection mode automatically. Row-click selection (`rowClickSelect`) stays gated on selection mode to avoid accidental selection while browsing.
+**Checkboxes live inside the index column**: when selection is on, that cell swaps the row number for a checkbox (never both), and swaps back when selection is off — column count and widths never change, so toggling the mode neither shifts the table nor leaves an empty gutter. The header checkbox selects the current page, `Shift`-click selects a range, and checking any row enters selection mode automatically. In selection mode clicking a row toggles it by default (`rowClickSelect` defaults to `true`, pass `false` to disable) and stays gated on selection mode to avoid accidental selection while browsing.
 
 With `forcedSelectMode: true` selection can never be closed, so the layout is stable by definition — in that case a dedicated 32px checkbox column is added and the index column keeps plain numbers (`[checkbox][index]`).
+
+The "Selected N items" popover defaults to 480px wide and expands with the number and widths of columns listed in `displayColumnKeys` (capped at the viewport width), so many columns no longer require horizontal scrolling.
 
 ### PaginationConfig
 

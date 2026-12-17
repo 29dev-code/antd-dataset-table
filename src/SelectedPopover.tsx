@@ -2,7 +2,13 @@ import { Button, Flex, Popover, Table } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { memo, useCallback, useEffect, useMemo, useRef } from "react";
 
-import { createIndexColumn, type ColumnItem } from "./types";
+import { createIndexColumn, DEFAULT_COLUMN_WIDTH, type ColumnItem } from "./types";
+
+// 已选弹窗宽度基准: 覆盖常见 3 列; 列更多时按各列配置宽度扩展, 视口不够再由 maxWidth 收住
+const POPOVER_MIN_WIDTH = 480;
+const POPOVER_WIDTH_BUFFER = 16;
+const POPOVER_INDEX_COLUMN_WIDTH = 60;
+const POPOVER_ACTION_COLUMN_WIDTH = 80;
 
 interface SelectedPopoverProps<RecordType> {
   rowKey: string;
@@ -49,16 +55,32 @@ function SelectedPopoverInner<RecordType extends Record<string, unknown>>({
 
   const indexColumn = useMemo(() => createIndexColumn<RecordType>(), []);
 
+  const visibleColumns = useMemo(() => {
+    const keySet = new Set(displayColumnKeys);
+    return dataColumns.filter((column) => keySet.has(column.key));
+  }, [dataColumns, displayColumnKeys]);
+
+  // 宽度随展示列数与列宽扩展: 列多时弹窗自动变宽, 不用横向滚动看
+  const popoverWidth = useMemo(() => {
+    let width = POPOVER_INDEX_COLUMN_WIDTH + POPOVER_ACTION_COLUMN_WIDTH;
+    for (const column of visibleColumns) {
+      width += typeof column.width === "number" ? column.width : DEFAULT_COLUMN_WIDTH;
+    }
+    return Math.max(POPOVER_MIN_WIDTH, width + POPOVER_WIDTH_BUFFER);
+  }, [visibleColumns]);
+
   const tableColumns = useMemo<ColumnsType<RecordType>>(() => {
-    const filteredColumns = dataColumns
-      .filter((col) => displayColumnKeys.includes(col.key))
-      .map((column) => ({ key: column.key, title: column.title ?? "", dataIndex: column.dataIndex }));
+    const filteredColumns = visibleColumns.map((column) => ({
+      key: column.key,
+      title: column.title ?? "",
+      dataIndex: column.dataIndex,
+    }));
 
     const actionColumn: ColumnsType<RecordType>[number] = {
       key: "action",
       title: "操作",
       dataIndex: "action",
-      width: 80,
+      width: POPOVER_ACTION_COLUMN_WIDTH,
       fixed: "right",
       render: (_, record) => (
         <Button type="link" size="small" danger onClick={() => handleRemoveItem(record[rowKey])}>
@@ -68,13 +90,13 @@ function SelectedPopoverInner<RecordType extends Record<string, unknown>>({
     };
 
     return [indexColumn, ...filteredColumns, actionColumn];
-  }, [dataColumns, indexColumn, displayColumnKeys, handleRemoveItem, rowKey]);
+  }, [visibleColumns, indexColumn, handleRemoveItem, rowKey]);
 
   return (
     <Popover
       destroyOnHidden={true}
       content={
-        <Flex vertical gap={8} style={{ width: 480, minHeight: 160 }}>
+        <Flex vertical gap={8} style={{ width: popoverWidth, maxWidth: "calc(100vw - 48px)", minHeight: 160 }}>
           <Flex flex={1} style={{ overflow: "auto" }}>
             <Table<RecordType>
               rowKey={rowKey}
