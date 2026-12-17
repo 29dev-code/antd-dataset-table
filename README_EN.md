@@ -219,7 +219,7 @@ Both features are driven by the header handle and the column setting panel. All 
 
 With `forcedSelectMode: true` selection can never be closed, so the layout is stable by definition — in that case a dedicated 32px checkbox column is added and the index column keeps plain numbers (`[checkbox][index]`).
 
-The "Selected N items" popover defaults to 480px wide and expands with the number and widths of columns listed in `displayColumnKeys` (capped at the viewport width), so many columns no longer require horizontal scrolling.
+The "Selected N items" popover has no fixed width: it sizes to the displayed columns and widens as more columns appear, capped at `min(960px, calc(100vw - 48px))` with horizontal scrolling beyond that.
 
 ### PaginationConfig
 
